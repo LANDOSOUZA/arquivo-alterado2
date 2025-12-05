@@ -17,24 +17,16 @@ class FluxoProducao {
     this.pedido = { op, produto, quant }
     console.log("📝 Pedido criado:", this.pedido)
 
-    // escreve dados do pedido
+    // escreve dados do pedido (sem pulso duplicado)
     await this.opcua.escreverPedido(this.pedido)
 
-    // dá o pulso de novo pedido
-    await this.opcua.escreverPulso(nodes.cmd.novoPed)
-
-    // abaixa o pulso (MES só avança se o pulso for baixado)
-    await this.opcua.escrever(nodes.cmd.novoPed, false)
-
-    // ler ACK imediatamente (janela curta no MES)
+    // ler ACKs imediatamente
     const pedidoACK = await this.opcua.ler(nodes.ack.pedidoACK)
-    if (pedidoACK) {
-      console.log("✅ Pedido reconhecido pelo CLP")
-      const aplicaACK = await this.opcua.ler(nodes.ack.aplicaACK)
-      if (aplicaACK) {
-        console.log("✅ Pedido aplicado pelo CLP")
-        this.setState(STATUS.PENDENTE) // pronto para iniciar
-      }
+    const aplicaACK = await this.opcua.ler(nodes.ack.aplicaACK)
+
+    if (pedidoACK && aplicaACK) {
+      console.log("✅ Pedido reconhecido e aplicado pelo CLP")
+      this.setState(STATUS.PENDENTE) // pronto para iniciar
     } else {
       console.log("⚠️ Pedido não reconhecido — aguardando ciclo do CLP")
     }
@@ -44,11 +36,10 @@ class FluxoProducao {
   async iniciar() {
     if (this.state === STATUS.PENDENTE) {
       console.log("🚀 Iniciando produção...")
-      await this.opcua.iniciarProducao()
-      await this.opcua.escrever(nodes.cmd.inicio, false) // abaixa pulso
 
-      // ler ACK de início imediatamente
-      const inicioACK = await this.opcua.ler(nodes.ack.inicioACK)
+      // pulso único via OpcuaService
+      const inicioACK = await this.opcua.iniciarProducao()
+
       if (inicioACK) {
         console.log("✅ Produção reconhecida pelo CLP")
         this.setState(STATUS.EM_PRODUCAO)
@@ -63,15 +54,6 @@ class FluxoProducao {
   // --- Loop de acompanhamento ---
   async step() {
     switch (this.state) {
-      case STATUS.PENDENTE:
-        console.log("📥 Aguardando ACKs do pedido...")
-        const pedidoACK = await this.opcua.ler(nodes.ack.pedidoACK)
-        const aplicaACK = await this.opcua.ler(nodes.ack.aplicaACK)
-        if (pedidoACK && aplicaACK) {
-          console.log("✅ Pedido aplicado — pronto para iniciar")
-        }
-        break
-
       case STATUS.EM_PRODUCAO:
         console.log("⚙️ Produzindo...")
         const fimACK = await this.opcua.ler(nodes.ack.fimACK)
@@ -88,7 +70,7 @@ class FluxoProducao {
 
       case STATUS.FINALIZADO:
         console.log("🔄 Resetando PLC...")
-        await this.opcua.resetPLC()
+        await this.opcua.resetPLC() // pulso único
         this.setState(STATUS.PENDENTE)
         break
 

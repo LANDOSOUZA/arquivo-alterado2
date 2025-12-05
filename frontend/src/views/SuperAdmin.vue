@@ -226,6 +226,31 @@ async function recriarAdminRoot() {
     loadingAdminRoot.value = false
   }
 }
+
+async function mudarParaProcessando(id) {
+  try {
+    loadingCounters.value = true
+
+    const response = await fetch(`http://localhost:3000/admin/pedido/${id}/processando`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${userStore.token}`
+      }
+    })
+
+    const data = await response.json()
+    console.log("✅ Pedido atualizado:", data)
+
+    // Atualiza o status localmente
+    const pedidoAtualizado = pedidos.value.find(p => p._id === id)
+    if (pedidoAtualizado) pedidoAtualizado.status = data.pedido.status
+  } catch (err) {
+    console.error("❌ Erro ao mudar status:", err)
+  } finally {
+    loadingCounters.value = false
+  }
+}
 </script>
 
 <template>
@@ -377,6 +402,16 @@ async function recriarAdminRoot() {
                       class="bg-green-600 text-white px-3 py-1 rounded" 
                       :disabled="loadingCounters">
                 {{ loadingCounters ? 'Repondo...' : '🔄 Repor Estoque' }}
+              </button>
+
+              <!-- Mudar para Processando (aparece só se status for em_processamento) -->
+              <button 
+                v-if="pedido.status === 'em_processamento'" 
+                @click="mudarParaProcessando(pedido._id)" 
+                class="bg-yellow-600 text-white px-3 py-1 rounded" 
+                :disabled="loadingCounters"
+              >
+                {{ loadingCounters ? 'Mudando...' : '⚙️ mudarParaProcessando' }}
               </button>
             </div>
           </li>

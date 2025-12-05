@@ -196,6 +196,16 @@ export const usePedidosStore = defineStore('pedidos', {
       }
     },
 
+    async mudarParaProcessando(pedidoId) {
+      try {
+        // reaproveita a função atualizarStatus
+        return await this.atualizarStatus(pedidoId, 'processando')
+      } catch (err) {
+        console.error('Erro ao mudar para processando:', err)
+        throw err
+      }
+    },
+
     async carregarHistorico() {
       this.error = null
       try {

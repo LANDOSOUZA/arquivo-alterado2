@@ -4,7 +4,7 @@ const OpcuaService = require('../services/opcuaService')
 
 async function atualizarStatusCLP(req, res) {
   try {
-    const { pedidoId, status, itemId } = req.body
+    const { pedidoId, status, itens } = req.body   // agora recebemos um array de itens
 
     // Busca o pedido
     let pedido = await Pedido.findById(pedidoId)
@@ -12,27 +12,31 @@ async function atualizarStatusCLP(req, res) {
       return res.status(404).json({ error: 'Pedido não encontrado' })
     }
 
-    // Atualiza status do pedido com valor vindo do frontend
+    // Atualiza status do pedido
     console.log("🔔 AtualizarStatusCLP chamado para pedido:", pedidoId)
     pedido.status = status || 'em_processamento'
     await pedido.save()
-    pedido = await Pedido.findById(pedido._id) // hook já popula
+    pedido = await Pedido.findById(pedido._id)
     console.log("📝 Pedido após reload:", pedido._id, pedido.status)
 
-    // Busca o produto direto pelo _id
-    const produto = await Produto.findById(itemId)
-    if (!produto) {
-      return res.status(404).json({ error: 'Produto não encontrado' })
+    // Atualiza estoque para cada item
+    const produtosAtualizados = []
+    for (const item of itens) {
+      const produto = await Produto.findById(item.produtoId)
+      if (!produto) {
+        return res.status(404).json({ error: `Produto ${item.produtoId} não encontrado` })
+      }
+
+      // Reposição fixa de 3 unidades
+      produto.quantidade += 3
+      await produto.save()
+      produtosAtualizados.push(produto)
     }
 
-    // Atualiza estoque (+3 unidades fixo)
-    produto.quantidade += 3
-    await produto.save()
-
     res.json({
-      mensagem: `Pedido ${pedidoId} atualizado para ${pedido.status}. Inserido três sucos de ${produto.nome} no estoque.`,
+      mensagem: `Pedido ${pedidoId} atualizado para ${pedido.status}. Estoque reposto (+3 unidades por produto).`,
       pedido,
-      produto
+      produtos: produtosAtualizados
     })
   } catch (err) {
     console.error('❌ Erro ao atualizar status do CLP:', err)

@@ -7,6 +7,7 @@ const verificarSuperAdmin = require('../middleware/verificarSuperAdmin.js')
 // Se tiver rotas de CLP, mantenha. Se não, pode remover:
 const clpController = require('../controllers/clpController')
 const { listarPedidosSuperadmin } = require('../controllers/pedidoController.js')
+const { mudarParaProcessando } = require('../controllers/adminController')
 
 const router = express.Router()
 
@@ -29,5 +30,8 @@ router.post('/estoque/repor', verificarAdmin, estoqueController.reporEstoqueEPed
 router.post('/clp/iniciar', verificarAdmin, clpController.iniciarCLP)
 router.post('/clp/parar', verificarAdmin, clpController.pararCLP)
 router.get('/clp/status', verificarAdmin, clpController.statusCLP)
+
+// rota para mudar status do pedido
+router.put('/pedido/:id/processando', verificarAdmin, mudarParaProcessando)
 
 module.exports = router

@@ -38,10 +38,13 @@ export default function createClpRouter(opcua) {
   // Enviar pedido ao CLP
   router.post('/pedido', async (req, res) => {
     try {
-      const { op, produto, quant } = req.body
-      console.log("📦 Pedido recebido do frontend:", { op, produto, quant })
-      await opcua.escreverPedido({ op, produto, quant })
-      res.json({ message: '📤 Pedido enviado ao CLP', pedido: { op, produto, quant } })
+      const { op, itens } = req.body   // agora recebemos um array de itens
+      console.log("📦 Pedido recebido do frontend:", { op, itens })
+
+      // Passamos op e itens para o serviço OPC UA
+      await opcua.escreverPedido({ op, itens })
+
+      res.json({ message: '📤 Pedido enviado ao CLP', pedido: { op, itens } })
     } catch (err) {
       res.status(500).json({ error: 'Erro ao enviar pedido', details: err.message })
     }

@@ -204,7 +204,7 @@ class OpcuaService {
     return { geral, opAtual }
   }
 
-  async escrever(nodeId, dataType, value) {
+  async escrever(nodeId, value, dataType = DataType.Boolean) {
     if (useMock) {
       console.log(`✍️ Simulando escrita em ${nodeId}:`, value)
       return
@@ -245,52 +245,58 @@ class OpcuaService {
     })
   }
 
-  async escreverPedido({ op, produto, quant }) {
+  async escreverPedido(pedido) {
     try {
+      const { op, itens } = pedido
       const opNum = Number(op)
-      const produtoNum = Number(produto)
-      const quantNum = Number(quant)
 
-      if (isNaN(opNum) || isNaN(produtoNum) || isNaN(quantNum)) {
-        throw new Error(`Valores inválidos recebidos: op=${op}, produto=${produto}, quant=${quant}`)
+      if (isNaN(opNum)) {
+        throw new Error(`Valor inválido para OP: ${op}`)
       }
 
-      const opDataType =
-        opNum > 2147483647 || opNum < -2147483648
-          ? DataType.Double
-          : DataType.Int32
+      // Para cada item do pedido
+      for (const item of itens) {
+        const produtoNum = Number(item.produtoId)
+        const quantNum = Number(item.quantidade)
 
-      await this.escrever(opcuaNodes.pedido.op, opDataType, opNum)
-      await this.escrever(opcuaNodes.pedido.produto, DataType.Int16, produtoNum)
-      await this.escrever(opcuaNodes.pedido.quant, DataType.Int16, quantNum)
+        if (isNaN(produtoNum) || isNaN(quantNum)) {
+          throw new Error(`Valores inválidos recebidos: produto=${item.produtoId}, quant=${item.quantidade}`)
+        }
 
-      // Pulso para novo pedido
-      await this.escreverPulso(opcuaNodes.cmd.novoPed)
+        // Envia unitariamente cada quantidade (sem mandar o campo quant)
+        for (let i = 0; i < quantNum; i++) {
+          console.log(`📤 Enviando ao PLC: { op: ${opNum}, produto: ${produtoNum} }`)
 
-      console.log("📤 Pedido enviado ao PLC:", { op: opNum, produto: produtoNum, quant: quantNum })
+          await this.escrever(opcuaNodes.pedido.op, opNum, DataType.Int32)
+          await this.escrever(opcuaNodes.pedido.produto, produtoNum, DataType.Int16)
 
-      // 🔎 Delay para dar tempo do CLP responder
-      await new Promise(r => setTimeout(r, 500))
+          // Pulso de comando
+          await this.escrever(opcuaNodes.cmd.novoPed, true)
 
-      // Leitura do ACK
-      const ack = await this.ler(opcuaNodes.ack.pedidoACK)
-      console.log("📥 PedidoACK:", ack)
+          // Delay para o CLP responder
+          await new Promise(r => setTimeout(r, 500))
 
-      return ack
+          // Leitura do ACK
+          const ack = await this.ler(opcuaNodes.ack.pedidoACK)
+          console.log("📥 PedidoACK:", ack)
+        }
+      }
+
+      return true
     } catch (err) {
       console.error("❌ Erro ao enviar pedido:", err.message)
       throw err
     }
   }
 
-
   async iniciarProducao() {
     await this.escreverPulso(opcuaNodes.cmd.inicio)
     const ack = await this.ler(opcuaNodes.ack.inicioACK)
     console.log("📥 InicioACK:", ack)
+    return ack
   }
 
-  async resetPLC() {
+    async resetPLC() {
     await this.escreverPulso(opcuaNodes.cmd.reset)
   }
 

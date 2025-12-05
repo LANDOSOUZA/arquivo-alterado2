@@ -1,4 +1,14 @@
 const Usuario = require('../models/Cliente')
+const Pedido = require('../models/Pedido')
+
+// 🔖 Status padronizados
+const STATUS = {
+  INICIADO: 'iniciado',
+  EM_PROCESSAMENTO: 'em_processamento',
+  PRONTO: 'pronto',
+  CANCELADO: 'cancelado',
+  PROCESSANDO: 'processando'
+}
 
 // Criar novo admin ou superadmin
 async function criarAdmin(req, res) {
@@ -84,8 +94,36 @@ async function excluirAdmin(req, res) {
   }
 }
 
+// Mudar status de em_processamento para processando
+async function mudarParaProcessando(req, res) {
+  try {
+    const roleAtual = req.user?.role
+    if (roleAtual !== 'admin' && roleAtual !== 'superadmin') {
+      return res.status(403).json({ mensagem: 'Apenas administradores podem alterar status de pedidos.' })
+    }
+
+    const { id } = req.params
+    const pedido = await Pedido.findById(id)
+    if (!pedido) {
+      return res.status(404).json({ mensagem: 'Pedido não encontrado.' })
+    }
+
+    if (pedido.status !== STATUS.EM_PROCESSAMENTO) {
+      return res.status(400).json({ mensagem: 'Pedido não está em em_processamento.' })
+    }
+
+    pedido.status = STATUS.PROCESSANDO
+    await pedido.save()
+
+    res.status(200).json({ mensagem: 'Pedido alterado para processando', pedido })
+  } catch (err) {
+    res.status(500).json({ mensagem: 'Erro ao alterar status do pedido', erro: err.message })
+  }
+}
+
 module.exports = {
   criarAdmin,
   listarAdmins,
-  excluirAdmin
+  excluirAdmin,
+  mudarParaProcessando   
 }

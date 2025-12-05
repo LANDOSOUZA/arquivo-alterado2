@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted } from 'vue'
 import { usePedidosStore } from '../stores/pedidos'
+import api from '../services/api'
 
 import PedidosPainelAdmin from '../components/PedidosPainelAdmin.vue'
 import ProdutosPainel from '../components/ProdutosPainel.vue'
@@ -25,11 +26,10 @@ async function reporEstoque(pedido, item) {
       return
     }
 
-    const res = await clpService.atualizarStatusCLP(
-      pedido._id,
-      'em_processamento',
-      produtoId
-    )
+    // chamada direta para a rota do backend
+    const res = await api.put(`/pedido/admin/${pedido._id}/status`, {
+      status: 'em_processamento'
+    })
 
     toast.success(res.data.mensagem)
     pedido.status = res.data.pedido.status

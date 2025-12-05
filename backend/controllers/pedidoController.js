@@ -171,6 +171,7 @@ const anteciparPedido = async (req, res) => {
     res.status(500).json({ mensagem: 'Erro ao antecipar pedido', erro: err.message })
   }
 }
+
 const atualizarStatusPedido = async (req, res) => {
   try {
     console.log("➡️ Atualizar status pedido:", req.params.id, req.body.status)
@@ -178,11 +179,12 @@ const atualizarStatusPedido = async (req, res) => {
     const { id } = req.params
     const novoStatus = req.body.status
 
+    // valida se o status enviado é permitido
     if (!STATUS_PERMITIDOS.includes(novoStatus)) {
       return res.status(400).json({ mensagem: 'Status inválido', permitidos: STATUS_PERMITIDOS })
     }
 
-    // busca e atualiza de uma vez, já populado pelo pre(/^find/)
+    // busca o pedido
     let pedido = await Pedido.findById(id)
     if (!pedido) {
       return res.status(404).json({ mensagem: 'Pedido não encontrado' })
@@ -190,52 +192,65 @@ const atualizarStatusPedido = async (req, res) => {
 
     console.log("✅ Pedido encontrado:", pedido._id, pedido.status)
 
+    // bloqueia alteração se já finalizado/cancelado
     if ([STATUS.PRONTO, STATUS.CANCELADO].includes(pedido.status)) {
       return res.status(400).json({ mensagem: 'Não é possível alterar um pedido já finalizado ou cancelado' })
     }
 
-    pedido.status = novoStatus
-    await pedido.save()
+    // 🔹 Caso especial: admin retoma produção (processando → em_processamento)
+    if (pedido.status === STATUS.PROCESSANDO && novoStatus === STATUS.EM_PROCESSAMENTO) {
+      const produtoId = pedido.itens[0]?.produtoId
+      if (!produtoId) {
+        return res.status(404).json({ mensagem: 'Produto não encontrado para reposição' })
+      }
 
-    // reconsulta com populate automático
-    pedido = await Pedido.findById(pedido._id)
+      const produto = await Produto.findById(produtoId)
+      if (!produto) {
+        return res.status(404).json({ mensagem: 'Produto não encontrado para reposição' })
+      }
 
-    // integração com CLP
-    if (novoStatus === STATUS.EM_PROCESSAMENTO) {
+      // repõe 3 unidades
+      produto.quantidade += 3
+      await produto.save()
+      console.log(`📦 Estoque do produto ${produto.nome} incrementado em 3 unidades`)
+
+      // muda status de volta para em_processamento
+      pedido.status = STATUS.EM_PROCESSAMENTO
+      await pedido.save()
+
+      // integração com CLP
       if (process.env.USE_MOCK === 'true') {
         console.log("⚙️ Mock CLP ativado — não enviando comando real")
       } else {
         const opcua = new OpcuaService()
         await opcua.connect()
 
-        // Log para depuração — confirma os valores antes de enviar
-        console.log("📦 Dados para CLP:", {
-        numeroPedido: pedido.ordem, // ou pedido.numeroPedido, conforme seu schema
-        produtoId: pedido.itens[0]?.produtoId?.id,
-        quantidade: pedido.itens[0]?.quantidade
-      })
-
-        // Converte para número e valida
-        const op = Number(pedido.ordem) // ou pedido.numeroPedido
-        const produto = Number(pedido.itens[0]?.produtoId?.id)
+        const op = Number(pedido.ordem)
+        const produtoNum = Number(pedido.itens[0]?.produtoId?.id)
         const quant = Number(pedido.itens[0]?.quantidade)
 
-        if (isNaN(op) || isNaN(produto) || isNaN(quant)) {
-          throw new Error(`Valores inválidos recebidos: op=${op}, produto=${produto}, quant=${quant}`)
+        if (isNaN(op) || isNaN(produtoNum) || isNaN(quant)) {
+          throw new Error(`Valores inválidos recebidos: op=${op}, produto=${produtoNum}, quant=${quant}`)
         }
 
-        await opcua.escreverPedido({ op, produto, quant })
+        await opcua.escreverPedido({ op, produto: produtoNum, quant })
         await opcua.disconnect()
       }
+
+      return res.status(200).json({ mensagem: 'Pedido retomado: status alterado para em_processamento', pedido })
     }
 
+    // 🔹 Caso genérico: apenas atualizar status
+    pedido.status = novoStatus
+    await pedido.save()
 
-    res.json({ mensagem: 'Status atualizado com sucesso', pedido })
+    res.status(200).json({ mensagem: 'Status atualizado com sucesso', pedido })
   } catch (err) {
     console.error('❌ Erro ao atualizar status do pedido:', err)
     res.status(500).json({ mensagem: 'Erro ao atualizar status', erro: err.message })
   }
-}   
+}
+
 
 // 📋 Listar pedidos (cliente/admin)
 const listarPedidos = async (req, res) => {

@@ -1,4 +1,3 @@
-// 📂 src/services/clpService.js
 import api from './api'
 
 // Helper para POST em /clp/*
@@ -71,6 +70,12 @@ export default {
 
   async atualizarStatusCLP(pedidoId, status, itemId) {
     console.log('🔎 Chamando atualizarStatusCLP()', { pedidoId, status, itemId })
-    return postClp('status', 'atualizar status do CLP', { pedidoId, status, itemId })
+
+    const token = localStorage.getItem('token')
+    const headers = token ? { Authorization: `Bearer ${token}` } : {}
+
+    const res = await api.put(`/pedido/admin/${pedidoId}/status`, { status }, { headers })
+    console.log(`✅ PUT /pedido/admin/${pedidoId}/status resposta:`, res.status, res.data)
+    return res
   }
 }

@@ -2,6 +2,11 @@ class RelatorioServiceMock {
   async gerarBalancete(periodo, status = 'finalizado') {
     console.log(`📊 Mock de relatório gerado para período: ${periodo}, status: ${status}`)
 
+    const permitidos = ['diario','semanal','mensal','bimestral','trimestral','semestral','anual']
+    if (!permitidos.includes(periodo)) {
+      return { success: false, message: 'Período inválido', permitido: permitidos }
+    }
+
     // Simula intervalo de datas
     const hoje = new Date()
     const inicio = new Date(hoje)
@@ -15,6 +20,7 @@ class RelatorioServiceMock {
     ]
 
     return {
+      success: true,
       periodo,
       desde: inicio.toLocaleDateString('pt-BR'),
       ate: hoje.toLocaleDateString('pt-BR'),

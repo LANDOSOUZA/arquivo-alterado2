@@ -32,6 +32,9 @@ async function gerarOrdemPedido() {
 // 📦 Cadastrar pedido (cliente logado)
 const cadastrarPedido = async (req, res) => {
   try {
+    // [LOG 1] Logo no início: ver o body recebido
+    console.log("REQ BODY recebido:", JSON.stringify(req.body, null, 2));
+
     const { itens } = req.body
     if (!itens || !Array.isArray(itens) || itens.length === 0) {
       return res.status(400).json({ mensagem: 'O pedido deve conter pelo menos 1 item' })
@@ -46,21 +49,27 @@ const cadastrarPedido = async (req, res) => {
       return res.status(404).json({ mensagem: 'Cliente não encontrado' })
     }
 
+    // [LOG 2] Quantos pedidos ativos o cliente já tem
     // Limite de 3 pedidos ativos por cliente
     const pedidosAtivos = await Pedido.countDocuments({
       clienteId: cliente._id,
       status: { $in: [STATUS.INICIADO, STATUS.EM_PROCESSAMENTO] }
     })
+    console.log("Pedidos ativos do cliente:", pedidosAtivos);
+
     if (pedidosAtivos >= 3) {
       return res.status(400).json({ mensagem: 'Limite de 3 pedidos ativos atingido' })
     }
 
+    // [LOG 3] Total de itens calculado    
     // Validação de quantidade total
     const total = itens.reduce((acc, item) => acc + (Number(item.quantidade) || 0), 0)
+    console.log("Total de itens no pedido:", total);
     if (total < 1 || total > 3) {
       return res.status(400).json({ mensagem: 'O pedido deve ter entre 1 e 3 sucos' })
     }
 
+    // [LOG 4] Contagem de combinações
     // Validação de combinações
     const contagem = {}
     for (const item of itens) {
@@ -70,66 +79,77 @@ const cadastrarPedido = async (req, res) => {
       }
       contagem[item.produtoId] = (contagem[item.produtoId] || 0) + q
     }
+    console.log("Contagem de combinações:", contagem);
+
     if (!pedidoService.validarCombinacao(contagem)) {
       return res.status(400).json({ mensagem: 'Combinação de sucos inválida' })
     }
 
     console.log('REQ BODY:', req.body)
 
+    // [LOG 5] Itens convertidos (só IDs)
     // 🔄 Converter itens para garantir que só o _id seja salvo
     const itensConvertidos = itens.map(i => ({
       produtoId: i.produtoId?._id || i.produtoId, // só o ID
       quantidade: i.quantidade
     }))
+    console.log("Itens convertidos:", itensConvertidos);
 
+    // [LOG 6] Produtos encontrados no banco
     // 🔎 Buscar preços dos produtos e calcular valores
     const produtos = await Produto.find({ _id: { $in: itensConvertidos.map(i => i.produtoId) } })
+    console.log("Produtos encontrados:", produtos);
 
+    // [LOG 7] Itens com valores calculados
     const itensComValores = itensConvertidos.map(i => {
       const produto = produtos.find(p => p._id.equals(i.produtoId))
-      const precoUnitario = produto ? produto.preco : 0
-      const subtotal = precoUnitario * i.quantidade
+      const precoUnitario = produto ? Number(produto.preco) : 0
+      const subtotal = precoUnitario * Number(i.quantidade)
       return { ...i, precoUnitario, subtotal }
     })
+    console.log("Itens com valores:", itensComValores)
 
     const valorTotal = itensComValores.reduce((acc, i) => acc + i.subtotal, 0)
-
+    console.log("Valor total calculado:", valorTotal)
 
     const ordem = await gerarOrdemPedido()
-    console.log('Ordem gerada:', ordem)
+    console.log("Ordem gerada:", ordem)
 
-    console.log('-> itensComValores:', itensComValores)
-    console.log('-> valorTotal:', valorTotal)
+    console.log("-> itensComValores:", itensComValores)
+    console.log("-> valorTotal:", valorTotal)
 
+    // [LOG 8] Pedido antes de salvar
     const novoPedido = new Pedido({
       clienteId: cliente._id,
       codigoCliente: cliente.codigo,
-      itens: itensComValores,   // 👉 aqui usa os itens já com preço e subtotal
-      total: valorTotal,        // 👉 adiciona o campo total
+      itens: itensComValores,
+      total: valorTotal,        // <-- agora sempre número correto
       status: STATUS.INICIADO,
       data: new Date(),
       ordem
     })
+    console.log("Novo pedido montado:", novoPedido)
 
     await novoPedido.save()
-    console.log('Pedido salvo:', novoPedido)
+    console.log("Pedido salvo:", novoPedido)
 
-
-
+    // [LOG 9] Pedido populado com cliente e produtos
     const pedidoPopulado = await novoPedido.populate([
-      { path: 'clienteId', select: 'codigo nome email status' },
-      { path: 'itens.produtoId', select: 'codigo nome preco status' }
+      { path: "clienteId", select: "codigo nome email status" },
+      { path: "itens.produtoId", select: "codigo nome preco status" }
     ])
+    console.log("Pedido populado:", JSON.stringify(pedidoPopulado, null, 2))
 
     res.status(201).json({
-      mensagem: 'Pedido cadastrado com sucesso',
+      mensagem: "Pedido cadastrado com sucesso",
       pedido: pedidoPopulado.toObject()
     })
-  } catch (err) {
-    console.error('❌ Erro ao cadastrar pedido:', err)
-    res.status(500).json({ mensagem: 'Erro ao cadastrar pedido', erro: err.message })
+    } catch (err) {
+      // [LOG 10] Erro geral
+      console.error("❌ Erro ao cadastrar pedido:", err)
+      res.status(500).json({ mensagem: "Erro ao cadastrar pedido", erro: err.message })
+    }
   }
-}
 
 // ⏩ Antecipar pedido na fila (Admin)
 const anteciparPedido = async (req, res) => {
@@ -187,21 +207,35 @@ const atualizarStatusPedido = async (req, res) => {
       } else {
         const opcua = new OpcuaService()
         await opcua.connect()
-        await opcua.escreverPedido({
-          op: pedido._id.toString(),
-          produto: pedido.itens[0].produtoId._id.toString(),
-          quant: pedido.itens[0].quantidade
-        })
+
+        // Log para depuração — confirma os valores antes de enviar
+        console.log("📦 Dados para CLP:", {
+        numeroPedido: pedido.ordem, // ou pedido.numeroPedido, conforme seu schema
+        produtoId: pedido.itens[0]?.produtoId?.id,
+        quantidade: pedido.itens[0]?.quantidade
+      })
+
+        // Converte para número e valida
+        const op = Number(pedido.ordem) // ou pedido.numeroPedido
+        const produto = Number(pedido.itens[0]?.produtoId?.id)
+        const quant = Number(pedido.itens[0]?.quantidade)
+
+        if (isNaN(op) || isNaN(produto) || isNaN(quant)) {
+          throw new Error(`Valores inválidos recebidos: op=${op}, produto=${produto}, quant=${quant}`)
+        }
+
+        await opcua.escreverPedido({ op, produto, quant })
         await opcua.disconnect()
       }
     }
+
 
     res.json({ mensagem: 'Status atualizado com sucesso', pedido })
   } catch (err) {
     console.error('❌ Erro ao atualizar status do pedido:', err)
     res.status(500).json({ mensagem: 'Erro ao atualizar status', erro: err.message })
   }
-}
+}   
 
 // 📋 Listar pedidos (cliente/admin)
 const listarPedidos = async (req, res) => {
@@ -210,7 +244,13 @@ const listarPedidos = async (req, res) => {
     const filtro = isAdmin ? {} : { codigoCliente: req.user?.codigo }
 
     // hook pre(/^find/) já popula clienteId e itens.produtoId
-    const pedidos = await Pedido.find(filtro).sort({ ordem: 1 })
+    const pedidos = await Pedido.find(filtro)
+    .sort({ ordem: 1 })
+    .populate([
+      { path: 'clienteId', select: 'codigo nome email status' },
+      { path: 'itens.produtoId', select: 'codigo nome preco status' }
+    ])
+
 
     res.status(200).json({
       mensagem: 'Pedidos listados com sucesso',
@@ -320,13 +360,28 @@ const listarTodosPedidosAdmin = async (req, res) => {
   try {
     const pedidos = await Pedido.find()
       .populate('clienteId', 'codigo nome email status')
-      .populate('itens.produtoId', 'codigo nome preco status')
+      .populate('itens.produtoId', 'nome quantidade preco status')
       .sort({ data: -1 })
 
     res.status(200).json({ pedidos })
   } catch (err) {
     console.error('❌ Erro ao buscar todos os pedidos:', err)
     res.status(500).json({ mensagem: 'Erro ao buscar todos os pedidos', erro: err.message })
+  }
+}
+
+// 📋 Listar todos os pedidos (superadmin)
+const listarTodosPedidosSuperadmin = async (req, res) => {
+  try {
+    const pedidos = await Pedido.find()
+      .populate('clienteId', 'codigo nome email status')
+      .populate('itens.produtoId', 'codigo nome preco status')
+      .sort({ data: -1 })
+
+    res.status(200).json({ pedidos })
+  } catch (err) {
+    console.error('❌ Erro ao buscar todos os pedidos (superadmin):', err)
+    res.status(500).json({ mensagem: 'Erro ao buscar todos os pedidos (superadmin)', erro: err.message })
   }
 }
 
@@ -414,6 +469,7 @@ module.exports = {
   listarPedidosAdmin,
   listarPedidosSuperadmin,
   listarTodosPedidosAdmin,
+  listarTodosPedidosSuperadmin,
   anteciparPedido,
   atualizarStatusPedido,
   excluirPedidosClienteAdmin,

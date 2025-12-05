@@ -10,37 +10,37 @@ function node(tag) {
 
 module.exports = {
   status: {
-    geral: node("status.geral"),
-    falhaAtiva: node("status.falhaAtiva"),
-    falhaAtivaCod: node("status.falhaAtivaCod"),
-    accSinc: node("status.accSinc"),
-    opAtual: node("status.opAtual"),
-    estoqueProd: node("status.estoqueProd"),
-    mesProd: node("status.mesProd"),
-    mesFalt: node("status.mesFalt"),
-    mesUltimoCiclo: node("status.mesUltimoCiclo"),
-    mesTempInicio: node("status.mesTempInicio"),
-    mesTempFim: node("status.mesTempFim"),
-    mesPcsBoas: node("status.mesPcsBoas"),
-    mesPcsRuins: node("status.mesPcsRuins")
+    geral: node("status-geral"),
+    falhaAtiva: node("status-falha"),
+    falhaAtivaCod: node("statusFalhaCod"), // ajuste conforme CLP
+    accSinc: node("status-accSinc"),
+    opAtual: node("status-opAtual"),
+    estoqueProd: node("status-estoque"),
+    mesProd: node("status-mesProd"),
+    mesFalt: node("status-mesFalt"),
+    mesUltimoCiclo: node("status-mesUltimoCiclo"), // se existir
+    mesTempInicio: node("status-mesTempInicio"),
+    mesTempFim: node("status-mesTempFim"),
+    mesPcsBoas: node("status-mesPcsBoas"),
+    mesPcsRuins: node("status-mesPcsRuins")
   },
   pedido: {
-    op: node("pedido.op"),
-    produto: node("pedido.produto"),
-    quant: node("pedido.quant")
+    op: node("pedido-op"),
+    produto: node("pedido-produto"),
+    quant: node("pedido-quant")
   },
   cmd: {
-    novoPed: node("cmd.novoPed"),
-    inicio: node("cmd.inicio"),
-    abortar: node("cmd.abortar"),
-    reset: node("cmd.reset")
+    novoPed: node("cmd-novoPed"),
+    inicio: node("cmd-inicio"),
+    abortar: node("cmd-abortar"),
+    reset: node("cmd-reset")
   },
   ack: {
-    pedidoACK: node("ack.pedidoACK"),
-    aplicaACK: node("ack.aplicaACK"),
-    inicioACK: node("ack.inicioACK"),
-    execACK: node("ack.execACK"),
-    fimACK: node("ack.fimACK"),
-    falhaACK: node("ack.falhaACK")
+    pedidoACK: node("ackPedido"),
+    aplicaACK: node("ackAplica"),
+    inicioACK: node("ackInicio"),
+    execACK: node("ackExec"),
+    fimACK: node("ackFim"),
+    falhaACK: node("ackFalha")
   }
 }

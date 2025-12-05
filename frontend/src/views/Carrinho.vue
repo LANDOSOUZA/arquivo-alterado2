@@ -102,8 +102,8 @@ async function finalizarCompra() {
       </p>
 
       <p class="mt-4 text-xl font-bold">
-        Total do pedido: R$ {{ pedido.total }}      </p>
-
+        Total do pedido: R$ {{ pedidoStore.total }}
+      </p>
 
       <div class="flex justify-end gap-2">
         <button 

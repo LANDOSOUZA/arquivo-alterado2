@@ -4,7 +4,8 @@ async function gerarBalancete(periodo, status = 'finalizado') {
   const inicio = calcularDataInicial(periodo)
   if (!inicio) {
     return {
-      error: 'Período inválido',
+      success: false,
+      message: 'Período inválido',
       permitido: [
         'diario','semanal','mensal',
         'bimestral','trimestral','semestral','anual'
@@ -12,23 +13,24 @@ async function gerarBalancete(periodo, status = 'finalizado') {
     }
   }
 
-  const filtro = { data: { $gte: inicio } }
+  const filtro = { data: { $gte: inicio, $lte: new Date() } }
   if (status) filtro.status = status
 
   const resumo = await Pedido.aggregate([
     { $match: filtro },
     {
       $lookup: {
-        from: 'produtos',              // coleção de produtos
-        localField: 'produto',         // campo em Pedido
-        foreignField: '_id',           // campo em Produto
+        from: 'produtos',
+        localField: 'produto',
+        foreignField: '_id',
         as: 'produtoInfo'
       }
     },
     { $unwind: '$produtoInfo' },
     {
       $group: {
-        _id: '$produtoInfo.nome',      // agrupa pelo nome do produto
+        _id: '$produtoInfo._id',
+        nome: { $first: '$produtoInfo.nome' },
         pedidosAtendidos: { $sum: 1 },
         quantidadeTotal: { $sum: '$quantidade' }
       }
@@ -37,6 +39,7 @@ async function gerarBalancete(periodo, status = 'finalizado') {
   ])
 
   return {
+    success: true,
     periodo,
     desde: inicio.toLocaleDateString('pt-BR'),
     ate: new Date().toLocaleDateString('pt-BR'),

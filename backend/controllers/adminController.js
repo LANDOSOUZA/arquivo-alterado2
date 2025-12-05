@@ -3,22 +3,22 @@ const Usuario = require('../models/Cliente')
 // Criar novo admin ou superadmin
 async function criarAdmin(req, res) {
   try {
-    const statusAtual = req.user?.status
-    if (statusAtual !== 'superadmin') {
+    const roleAtual = req.user?.role
+    if (roleAtual !== 'superadmin') {
       return res.status(403).json({ mensagem: 'Apenas o superadmin pode criar outros admins.' })
     }
 
-    const { nome, email, senha, status } = req.body
+    const { nome, email, senha, role, status } = req.body
 
     // Validação básica
-    if (!nome || !email || !senha || !status) {
-      return res.status(400).json({ mensagem: 'Todos os campos são obrigatórios.' })
+    if (!nome || !email || !senha || !role) {
+      return res.status(400).json({ mensagem: 'Nome, email, senha e role são obrigatórios.' })
     }
 
     // Permitir apenas admin ou superadmin
-    const statusPermitidos = ['admin', 'superadmin']
-    if (!statusPermitidos.includes(status)) {
-      return res.status(400).json({ mensagem: 'Status inválido.' })
+    const rolesPermitidos = ['admin', 'superadmin']
+    if (!rolesPermitidos.includes(role)) {
+      return res.status(400).json({ mensagem: 'Role inválido.' })
     }
 
     // Verifica duplicação de e-mail
@@ -27,16 +27,16 @@ async function criarAdmin(req, res) {
       return res.status(400).json({ mensagem: 'Já existe um usuário com esse e-mail.' })
     }
 
-    // ⚠️ Não aplicar bcrypt.hash aqui — o modelo já faz isso no pre('save')
     const novoAdmin = new Usuario({
       nome,
       email,
       senha,   // texto puro, o modelo aplica hash
-      status
+      role,
+      status: status || 'ativo'
     })
 
     await novoAdmin.save()
-    res.status(201).json({ mensagem: `Novo ${status} criado com sucesso`, admin: novoAdmin })
+    res.status(201).json({ mensagem: `Novo ${role} criado com sucesso`, admin: novoAdmin })
   } catch (err) {
     res.status(500).json({ mensagem: 'Erro ao criar admin', erro: err.message })
   }
@@ -45,12 +45,12 @@ async function criarAdmin(req, res) {
 // Listar todos os admins e superadmins
 async function listarAdmins(req, res) {
   try {
-    const statusAtual = req.user?.status
-    if (statusAtual !== 'admin' && statusAtual !== 'superadmin') {
+    const roleAtual = req.user?.role
+    if (roleAtual !== 'admin' && roleAtual !== 'superadmin') {
       return res.status(403).json({ mensagem: 'Apenas administradores podem listar admins.' })
     }
 
-    const admins = await Usuario.find({ status: { $in: ['admin', 'superadmin'] } }).select('-senha')
+    const admins = await Usuario.find({ role: { $in: ['admin', 'superadmin'] } }).select('-senha')
     res.status(200).json({ admins })
   } catch (err) {
     res.status(500).json({ mensagem: 'Erro ao listar admins', erro: err.message })
@@ -60,8 +60,8 @@ async function listarAdmins(req, res) {
 // Excluir admin
 async function excluirAdmin(req, res) {
   try {
-    const statusAtual = req.user?.status
-    if (statusAtual !== 'superadmin') {
+    const roleAtual = req.user?.role
+    if (roleAtual !== 'superadmin') {
       return res.status(403).json({ mensagem: 'Apenas o superadmin pode excluir admins.' })
     }
 
@@ -72,9 +72,9 @@ async function excluirAdmin(req, res) {
       return res.status(404).json({ mensagem: 'Admin não encontrado.' })
     }
 
-    // Impedir exclusão do superadmin principal
-    if (admin.status === 'superadmin') {
-      return res.status(400).json({ mensagem: 'Não é permitido excluir o superadmin principal.' })
+    // Impedir exclusão de outro superadmin
+    if (admin.role === 'superadmin') {
+      return res.status(400).json({ mensagem: 'Não é permitido excluir um superadmin.' })
     }
 
     await Usuario.findByIdAndDelete(id)

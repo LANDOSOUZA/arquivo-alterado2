@@ -1,34 +1,41 @@
 // 📂 src/services/authService.js
-import api from './api' // seu axios configurado com baseURL
+import api from './api'
 import jwtDecode from 'jwt-decode'
-import authHeader from './authHeader'
 
 const authService = {
-  // 🔑 Login
   async login(email, senha) {
-    const { data } = await api.post('/login', { email, senha })
-    localStorage.setItem('token', data.token)
-    localStorage.setItem('role', data.usuario.role) // salva papel do usuário
-    return data.usuario
+    try {
+      const { data } = await api.post('/login', { email, senha })
+
+      // 🔑 Salva token e role no localStorage
+      if (data?.token) {
+        localStorage.setItem('token', data.token)
+      }
+      if (data?.usuario?.role) {
+        localStorage.setItem('role', data.usuario.role)
+      }
+
+      return { usuario: data.usuario, token: data.token }
+    } catch (err) {
+      const msg = err?.response?.data?.mensagem || err.message
+      console.error('❌ Erro no login:', msg)
+      throw err
+    }
   },
 
-  // 🚪 Logout
   logout() {
     localStorage.removeItem('token')
     localStorage.removeItem('role')
   },
 
-  // 📦 Obter token
   getToken() {
     return localStorage.getItem('token')
   },
 
-  // 👤 Obter role
   getRole() {
     return localStorage.getItem('role')
   },
 
-  // ✅ Verificar autenticação
   isAuthenticated() {
     const token = localStorage.getItem('token')
     if (!token) return false
@@ -40,11 +47,20 @@ const authService = {
     }
   },
 
-  // ♻️ Refresh token
   async refreshToken() {
-    const { data } = await api.post('/refresh', {}, { headers: authHeader() })
-    localStorage.setItem('token', data.token)
-    return data.token
+    try {
+      const { data } = await api.post('/refresh')
+
+      if (data?.token) {
+        localStorage.setItem('token', data.token)
+      }
+
+      return data.token
+    } catch (err) {
+      const msg = err?.response?.data?.mensagem || err.message
+      console.error('❌ Erro ao atualizar token:', msg)
+      throw err
+    }
   }
 }
 

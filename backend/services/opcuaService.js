@@ -1,4 +1,4 @@
-// backend/services/opcuaService.js
+// 📂 backend/services/opcuaService.js
 const {
   OPCUAClient,
   MessageSecurityMode,
@@ -9,64 +9,209 @@ const {
   DataType
 } = require("node-opcua")
 
-const nodes = require("../clp/config/opcuaNodes")
-const endpointUrl = process.env.OPCUA_ENDPOINT || "opc.tcp://192.168.0.1:4840"
+const opcuaNodes = require("../clp/config/opcuaNodes")
+
+const useMock = process.env.USE_MOCK === "true"
 
 class OpcuaService {
   constructor() {
-    this.client = OPCUAClient.create({
+    this.endpointUrl = process.env.OPCUA_ENDPOINT || "opc.tcp://192.168.0.1:4840"
+    this.clientOptions = {
       securityMode: MessageSecurityMode.None,
       securityPolicy: SecurityPolicy.None,
       endpointMustExist: false,
       connectionStrategy: { initialDelay: 1000, maxRetry: 10 },
       requestedSessionTimeout: 30 * 60 * 1000
-    })
+    }
+
+    if (!useMock) {
+      this.client = OPCUAClient.create(this.clientOptions)
+      // Eventos globais do cliente
+      this.client.on("connection_lost", () => {
+        console.warn("❌ Conexão perdida — agendando reconexão...")
+        this.tentarReconectar()
+      })
+      this.client.on("backoff", (count, delay) => {
+        console.log(`⏳ Tentativa ${count}, aguardando ${delay}ms para reconectar...`)
+      })
+    }
+
     this.session = null
     this.subscription = null
+    this.reconectando = false
   }
 
   async connect() {
+    if (useMock) {
+      console.log("⚡ Modo MOCK ativo — não conecta ao CLP.")
+      return
+    }
     if (this.session) {
-      console.log("⚡ Já conectado ao CLP OPC UA.")
+      console.log("⚡ Já conectado ao CLP OPC UA (sessão existente).")
       return
     }
     console.log("🚀 Conectando ao CLP OPC UA...")
-    await this.client.connect(endpointUrl)
-    this.session = await this.client.createSession()
-    console.log("✅ Sessão OPC UA criada.")
+    try {
+      await this.client.connect(this.endpointUrl)
+      this.session = await this.client.createSession()
+      console.log("✅ Sessão OPC UA criada.")
 
-    this.subscription = ClientSubscription.create(this.session, {
-      requestedPublishingInterval: 1000,
-      requestedLifetimeCount: 600,
-      requestedMaxKeepAliveCount: 20,
-      maxNotificationsPerPublish: 100,
-      publishingEnabled: true,
-      priority: 10
-    })
+      this.subscription = ClientSubscription.create(this.session, {
+        requestedPublishingInterval: 1000,
+        requestedLifetimeCount: 600,
+        requestedMaxKeepAliveCount: 20,
+        maxNotificationsPerPublish: 100,
+        publishingEnabled: true,
+        priority: 10
+      })
 
-    this.subscription.on("started", () => console.log("📡 Subscription iniciada"))
-    this.subscription.on("keepalive", () => console.log("💓 KeepAlive recebido"))
-    this.subscription.on("terminated", () => console.log("❌ Subscription encerrada"))
+      this.subscription.on("started", () => console.log("📡 Subscription iniciada"))
+      this.subscription.on("keepalive", () => console.log("💓 KeepAlive recebido"))
+      this.subscription.on("terminated", () => {
+        console.log("❌ Subscription encerrada — agendando reconexão...")
+        this.subscription = null
+        this.session = null
+        this.tentarReconectar()
+      })
 
-    await this.monitorarNode(nodes.status.geral, "Status Geral")
+      await this.monitorarNode(opcuaNodes.status.geral, "Status Geral")
+      await this.monitorarNode(opcuaNodes.cmd.inicio, "Cmd Início")
+      await this.monitorarNode(opcuaNodes.ack.inicioACK, "ACK Início")
+    } catch (err) {
+      console.error("❌ Erro ao conectar OPC UA:", err.message)
+      await this.disconnect()
+      throw err
+    }
   }
 
   async disconnect() {
-    if (this.subscription) await this.subscription.terminate()
-    if (this.session) {
-      await this.session.close()
-      this.session = null
+    if (useMock) {
+      console.log("🔒 Modo MOCK — nada para desconectar.")
+      return
     }
-    await this.client.disconnect()
-    console.log("🔒 Sessão encerrada.")
+    try {
+      if (this.subscription) {
+        await this.subscription.terminate()
+        this.subscription = null
+      }
+      if (this.session) {
+        await this.session.close()
+        this.session = null
+      }
+      if (this.client) {
+        await this.client.disconnect()
+      }
+      console.log("🔒 Sessão encerrada.")
+    } catch (err) {
+      console.error("❌ Erro ao desconectar:", err.message)
+    }
+  }
+
+  async reconectar() {
+    if (useMock) return
+    try {
+      console.log("🔌 Reconectando ao CLP OPC UA...")
+      // Garante teardown limpo
+      if (this.subscription) {
+        await this.subscription.terminate()
+        this.subscription = null
+      }
+      if (this.session) {
+        await this.session.close()
+        this.session = null
+      }
+      if (this.client) {
+        await this.client.disconnect()
+      }
+
+      // Recria client e eventos
+      this.client = OPCUAClient.create(this.clientOptions)
+      this.client.on("connection_lost", () => {
+        console.warn("❌ Conexão perdida — agendando reconexão...")
+        this.tentarReconectar()
+      })
+      this.client.on("backoff", (count, delay) => {
+        console.log(`⏳ Tentativa ${count}, aguardando ${delay}ms para reconectar...`)
+      })
+
+      await this.client.connect(this.endpointUrl)
+      this.session = await this.client.createSession()
+      console.log("✅ Sessão OPC UA recriada.")
+
+      // Recria subscription e monitores
+      this.subscription = ClientSubscription.create(this.session, {
+        requestedPublishingInterval: 1000,
+        requestedLifetimeCount: 600,
+        requestedMaxKeepAliveCount: 20,
+        maxNotificationsPerPublish: 100,
+        publishingEnabled: true,
+        priority: 10
+      })
+
+      this.subscription.on("started", () => console.log("📡 Subscription iniciada"))
+      this.subscription.on("keepalive", () => console.log("💓 KeepAlive recebido"))
+      this.subscription.on("terminated", () => {
+        console.log("❌ Subscription encerrada — agendando reconexão...")
+        this.subscription = null
+        this.session = null
+        this.tentarReconectar()
+      })
+
+      await this.monitorarNode(opcuaNodes.status.geral, "Status Geral")
+      await this.monitorarNode(opcuaNodes.cmd.inicio, "Cmd Início")
+      await this.monitorarNode(opcuaNodes.ack.inicioACK, "ACK Início")
+    } catch (err) {
+      console.error("❌ Falha ao reconectar:", err.message)
+    }
+  }
+
+  async tentarReconectar() {
+    if (useMock) return
+    if (this.reconectando) return
+    this.reconectando = true
+    setTimeout(async () => {
+      try {
+        await this.reconectar()
+      } finally {
+        this.reconectando = false
+      }
+    }, 2000) // espera 2s para evitar loops e estados inválidos
   }
 
   async ler(nodeId) {
+    if (useMock) {
+      console.log("📊 Valor simulado para", nodeId)
+      return "SIMULADO"
+    }
+    if (!nodeId) {
+      throw new Error(`NodeId inválido ou não configurado: ${nodeId}`)
+    }
+    if (!this.session) {
+      throw new Error("Sessão OPC UA não está ativa")
+    }
+    console.log("📡 Lendo NodeId:", nodeId)
     const dataValue = await this.session.readVariableValue(nodeId)
     return dataValue.value.value
   }
 
+  async lerStatus() {
+    if (useMock) {
+      console.log("📊 Retornando status simulado do CLP.")
+      return { geral: "OK", opAtual: 0 }
+    }
+    const geral = await this.ler(opcuaNodes.status.geral)
+    const opAtual = await this.ler(opcuaNodes.status.opAtual)
+    return { geral, opAtual }
+  }
+
   async escrever(nodeId, dataType, value) {
+    if (useMock) {
+      console.log(`✍️ Simulando escrita em ${nodeId}:`, value)
+      return
+    }
+    if (!this.session) {
+      throw new Error("Sessão OPC UA não está ativa")
+    }
     await this.session.write({
       nodeId,
       attributeId: AttributeIds.Value,
@@ -74,15 +219,24 @@ class OpcuaService {
     })
   }
 
-  async escreverPulso(nodeId) {
+  async escreverPulso(nodeId, ms = 200) {
     await this.escrever(nodeId, DataType.Boolean, true)
-    await new Promise(r => setTimeout(r, 500))
+    await new Promise(r => setTimeout(r, ms))
     await this.escrever(nodeId, DataType.Boolean, false)
   }
 
-  async pulso(nodeId) { return this.escreverPulso(nodeId) }
-
   async monitorarNode(nodeId, nome) {
+    if (useMock) {
+      console.log(`👀 Modo MOCK — não monitora ${nome}`)
+      return
+    }
+    if (!this.session) {
+      throw new Error("Sessão OPC UA não está ativa")
+    }
+    if (!nodeId) {
+      console.warn(`⚠️ NodeId ausente para monitorar ${nome} — ignorando`)
+      return
+    }
     const itemToMonitor = { nodeId, attributeId: AttributeIds.Value }
     const parameters = { samplingInterval: 1000, discardOldest: true, queueSize: 10 }
     const monitoredItem = await this.subscription.monitor(itemToMonitor, parameters, TimestampsToReturn.Both)
@@ -91,34 +245,58 @@ class OpcuaService {
     })
   }
 
-  // Leitura de status
-  async lerStatusGeral() { return this.ler(nodes.status.geral) }
-  async lerOpAtual() { return this.ler(nodes.status.opAtual) }
-  async lerFalhaAtiva() { return this.ler(nodes.status.falhaAtiva) }
-  async lerFalhaCod() { return this.ler(nodes.status.falhaAtivaCod) }
-  async lerEstoqueProd() { return this.ler(nodes.status.estoqueProd) }
-
-  // Leitura de ACKs
-  async lerPedidoACK() { return this.ler(nodes.ack.pedidoACK) }
-  async lerAplicaACK() { return this.ler(nodes.ack.aplicaACK) }
-  async lerInicioACK() { return this.ler(nodes.ack.inicioACK) }
-  async lerExecACK() { return this.ler(nodes.ack.execACK) }
-  async lerFimACK() { return this.ler(nodes.ack.fimACK) }
-  async lerFalhaACK() { return this.ler(nodes.ack.falhaACK) }
-
-  // Escrita de pedido
   async escreverPedido({ op, produto, quant }) {
-    await this.escrever(nodes.pedido.op, DataType.Int32, op)
-    await this.escrever(nodes.pedido.produto, DataType.Int16, produto)
-    await this.escrever(nodes.pedido.quant, DataType.Int16, quant)
-    await this.escreverPulso(nodes.cmd.novoPed)
-    console.log("📤 Pedido enviado ao PLC:", { op, produto, quant })
+    try {
+      const opNum = Number(op)
+      const produtoNum = Number(produto)
+      const quantNum = Number(quant)
+
+      if (isNaN(opNum) || isNaN(produtoNum) || isNaN(quantNum)) {
+        throw new Error(`Valores inválidos recebidos: op=${op}, produto=${produto}, quant=${quant}`)
+      }
+
+      const opDataType =
+        opNum > 2147483647 || opNum < -2147483648
+          ? DataType.Double
+          : DataType.Int32
+
+      await this.escrever(opcuaNodes.pedido.op, opDataType, opNum)
+      await this.escrever(opcuaNodes.pedido.produto, DataType.Int16, produtoNum)
+      await this.escrever(opcuaNodes.pedido.quant, DataType.Int16, quantNum)
+
+      // Pulso para novo pedido
+      await this.escreverPulso(opcuaNodes.cmd.novoPed)
+
+      console.log("📤 Pedido enviado ao PLC:", { op: opNum, produto: produtoNum, quant: quantNum })
+
+      // 🔎 Delay para dar tempo do CLP responder
+      await new Promise(r => setTimeout(r, 500))
+
+      // Leitura do ACK
+      const ack = await this.ler(opcuaNodes.ack.pedidoACK)
+      console.log("📥 PedidoACK:", ack)
+
+      return ack
+    } catch (err) {
+      console.error("❌ Erro ao enviar pedido:", err.message)
+      throw err
+    }
   }
 
-  // Comandos
-  async iniciarProducao() { await this.escreverPulso(nodes.cmd.inicio) }
-  async resetPLC() { await this.escreverPulso(nodes.cmd.reset) }
-  async abortarPedido() { await this.escreverPulso(nodes.cmd.abortar) }
+
+  async iniciarProducao() {
+    await this.escreverPulso(opcuaNodes.cmd.inicio)
+    const ack = await this.ler(opcuaNodes.ack.inicioACK)
+    console.log("📥 InicioACK:", ack)
+  }
+
+  async resetPLC() {
+    await this.escreverPulso(opcuaNodes.cmd.reset)
+  }
+
+  async abortarPedido() {
+    await this.escreverPulso(opcuaNodes.cmd.abortar)
+  }
 }
 
 module.exports = OpcuaService

@@ -1,6 +1,5 @@
 // 📂 src/services/clienteService.js
 import api from './api'
-import authHeader from './authHeader'
 
 export default {
   // 🔑 Login de cliente
@@ -17,25 +16,25 @@ export default {
 
   // 📋 Listar todos os clientes
   async listarUsuarios() {
-    const res = await api.get('/cliente/todos', { headers: authHeader() })
+    const res = await api.get('/cliente/todos')
     return res.data   // esperado: { usuarios: [...] }
   },
 
   // ⚡ Atualizar papel (role)
   async atualizarRole(id, role) {
-    const res = await api.put(`/cliente/${id}/role`, { role }, { headers: authHeader() })
+    const res = await api.put(`/cliente/${id}/role`, { role })
     return res.data
   },
 
   // ⚡ Atualizar status (ativo/inativo)
   async atualizarStatus(id, status) {
-    const res = await api.put(`/cliente/${id}/status`, { status }, { headers: authHeader() })
+    const res = await api.put(`/cliente/${id}/status`, { status })
     return res.data
   },
 
   // ❌ Excluir usuário
   async excluirUsuario(id) {
-    const res = await api.delete(`/cliente/${id}`, { headers: authHeader() })
+    const res = await api.delete(`/cliente/${id}`)
     return res.data
   }
 }

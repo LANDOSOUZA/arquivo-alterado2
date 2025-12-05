@@ -1,4 +1,3 @@
-// server.js
 import 'dotenv/config'
 import express from 'express'
 import mongoose from 'mongoose'
@@ -16,20 +15,19 @@ import pedidoRoutes from './routes/pedido.js'
 import adminRoutes from './routes/admin.js'
 import statusRoutes from './routes/statusRouter.js'
 import relatorioRoutes from './routes/relatorioRouter.js'
-import clpRoutes from './routes/clpRouter.js'
 import estoqueRoutes from './routes/estoque.js'
 
 // Seeds
 import garantirProdutosBase from './utils/garantirProdutosBase.js'
 import criarAdminBase from './utils/criarAdminBase.js'
 import criarCountersBase from './utils/criarCountersBase.js'
+
 // Instancia o serviço (mock ou real)
 const OpcuaService = process.env.USE_MOCK === 'true'
   ? (await import('./services/opcuaServiceMock.js')).default
   : (await import('./services/opcuaService.js')).default
 
 const opcua = new OpcuaService()
-
 
 const app = express()
 const PORT = process.env.PORT || 3000
@@ -38,7 +36,6 @@ const MONGO_URL = process.env.MONGO_URL || process.env.MONGO_URI
 // Middlewares globais
 app.use(cors())
 app.use(express.json())
-app.use('/clp', autenticarToken, createClpRouter(opcua))
 
 // ============================
 // Rotas públicas
@@ -59,14 +56,14 @@ app.use('/relatorios', autenticarToken, relatorioRoutes)
 app.use('/admin', autenticarToken, verificarAdmin, adminRoutes)
 
 // ============================
-// Rotas de estoque
+// Rotas de estoque (separadas)
 // ============================
-app.use('/admin', autenticarToken, estoqueRoutes)
+app.use('/estoque', autenticarToken, estoqueRoutes)
 
 // ============================
 // Rotas de controle CLP (SuperAdmin)
 // ============================
-app.use('/clp', autenticarToken, clpRoutes)
+app.use('/clp', autenticarToken, createClpRouter(opcua))
 
 // ============================
 // Conexão com MongoDB

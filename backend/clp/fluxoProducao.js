@@ -1,10 +1,10 @@
-// backend/clp/fluxoProducao.js
 const OpcuaService = require("./services/OpcuaService")
 const nodes = require("./config/opcuaNodes")
+const { STATUS } = require("./constants/status")
 
 class FluxoProducao {
   constructor() {
-    this.state = 0
+    this.state = STATUS.PENDENTE
     this.pedido = null
     this.opcua = new OpcuaService()
   }
@@ -12,76 +12,88 @@ class FluxoProducao {
   async connect() { await this.opcua.connect() }
   async disconnect() { await this.opcua.disconnect() }
 
+  // --- Envio de novo pedido ---
   async novoPedido(op, produto, quant) {
     this.pedido = { op, produto, quant }
     console.log("📝 Pedido criado:", this.pedido)
+
+    // escreve dados do pedido
     await this.opcua.escreverPedido(this.pedido)
-    this.setState(1)
+
+    // dá o pulso de novo pedido
+    await this.opcua.escreverPulso(nodes.cmd.novoPed)
+
+    // abaixa o pulso (MES só avança se o pulso for baixado)
+    await this.opcua.escrever(nodes.cmd.novoPed, false)
+
+    // ler ACK imediatamente (janela curta no MES)
+    const pedidoACK = await this.opcua.ler(nodes.ack.pedidoACK)
+    if (pedidoACK) {
+      console.log("✅ Pedido reconhecido pelo CLP")
+      const aplicaACK = await this.opcua.ler(nodes.ack.aplicaACK)
+      if (aplicaACK) {
+        console.log("✅ Pedido aplicado pelo CLP")
+        this.setState(STATUS.PENDENTE) // pronto para iniciar
+      }
+    } else {
+      console.log("⚠️ Pedido não reconhecido — aguardando ciclo do CLP")
+    }
   }
 
+  // --- Início da produção ---
   async iniciar() {
-    if (this.state === 2) {
+    if (this.state === STATUS.PENDENTE) {
       console.log("🚀 Iniciando produção...")
       await this.opcua.iniciarProducao()
-      this.setState(10)
+      await this.opcua.escrever(nodes.cmd.inicio, false) // abaixa pulso
+
+      // ler ACK de início imediatamente
+      const inicioACK = await this.opcua.ler(nodes.ack.inicioACK)
+      if (inicioACK) {
+        console.log("✅ Produção reconhecida pelo CLP")
+        this.setState(STATUS.EM_PRODUCAO)
+      } else {
+        console.log("⚠️ CLP não confirmou início ainda")
+      }
     } else {
       console.log("⚠️ Não está pronto para iniciar.")
     }
   }
 
+  // --- Loop de acompanhamento ---
   async step() {
     switch (this.state) {
-      case 1:
-        console.log("📥 Aplicando pedido...")
+      case STATUS.PENDENTE:
+        console.log("📥 Aguardando ACKs do pedido...")
         const pedidoACK = await this.opcua.ler(nodes.ack.pedidoACK)
         const aplicaACK = await this.opcua.ler(nodes.ack.aplicaACK)
-        if (pedidoACK && aplicaACK) this.setState(2)
+        if (pedidoACK && aplicaACK) {
+          console.log("✅ Pedido aplicado — pronto para iniciar")
+        }
         break
 
-      case 2:
-        console.log("✅ Pedido aplicado, pronto para iniciar")
-        const inicioACK = await this.opcua.ler(nodes.ack.inicioACK)
-        if (inicioACK) this.setState(10)
-        break
-
-      case 10:
+      case STATUS.EM_PRODUCAO:
         console.log("⚙️ Produzindo...")
-        const execACK = await this.opcua.ler(nodes.ack.execACK)
         const fimACK = await this.opcua.ler(nodes.ack.fimACK)
         const falhaACK = await this.opcua.ler(nodes.ack.falhaACK)
 
         if (falhaACK) {
           console.log("❌ Falha detectada durante execução")
-          this.setState(30)
+          this.setState(STATUS.CANCELADO)
         } else if (fimACK) {
-          this.setState(11)
-        } else if (execACK) {
-          console.log("📡 Execução em andamento...")
+          console.log("✅ OP concluída")
+          this.setState(STATUS.FINALIZADO)
         }
         break
 
-      case 11:
-        console.log("✅ OP finalizada com sucesso")
+      case STATUS.FINALIZADO:
+        console.log("🔄 Resetando PLC...")
         await this.opcua.resetPLC()
-        this.setState(0)
+        this.setState(STATUS.PENDENTE)
         break
 
-      case 20:
-        console.log("📦 Aguardando reabastecimento...")
-        const estoque = await this.opcua.ler(nodes.status.estoqueProd)
-        if (estoque[this.pedido.produto] >= this.pedido.quant) {
-          console.log("📦 Estoque suficiente, retomando execução")
-          this.setState(21)
-        }
-        break
-
-      case 21:
-        console.log("➡️ Retornando para execução")
-        this.setState(10)
-        break
-
-      case 30:
-        console.log("❌ Estado de falha — aguardando reset")
+      case STATUS.CANCELADO:
+        console.log("❌ Estado de falha — aguardando reset manual")
         break
 
       default:
@@ -96,18 +108,4 @@ class FluxoProducao {
   }
 }
 
-// Exemplo de uso
-async function main() {
-  const fluxo = new FluxoProducao()
-  await fluxo.connect()
-
-  await fluxo.novoPedido(1001, 1, 3) // OP 1001, produto=morango, quant=3
-  await fluxo.step()
-  await fluxo.iniciar()
-  await fluxo.step()
-  await fluxo.step()
-
-  await fluxo.disconnect()
-}
-
-main()
+module.exports = FluxoProducao

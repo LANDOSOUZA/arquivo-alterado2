@@ -23,7 +23,7 @@ const cadastrarCliente = async (req, res) => {
       nome,
       email,
       senha,
-      status: 'usuario',
+      role: 'usuario',
       createdAt: new Date(),
       updatedAt: new Date()
     })
@@ -36,6 +36,7 @@ const cadastrarCliente = async (req, res) => {
         codigo: novoCliente.codigo,
         nome: novoCliente.nome,
         email: novoCliente.email,
+        role: novoCliente.role,
         status: novoCliente.status
       },
       process.env.JWT_SECRET,
@@ -80,6 +81,7 @@ const loginCliente = async (req, res) => {
       codigo: cliente.codigo,
       nome: cliente.nome,
       email: cliente.email,
+      role: cliente.role,
       status: cliente.status
     }
 
@@ -98,7 +100,7 @@ const loginCliente = async (req, res) => {
 // 📋 Listar todos os clientes (apenas admin/superadmin)
 const listarClientes = async (req, res) => {
   try {
-    const statusAtual = req.user?.status
+    const statusAtual = req.user?.role
     if (statusAtual !== 'admin' && statusAtual !== 'superadmin') {
       return res.status(403).json({ mensagem: 'Apenas administradores podem listar clientes.' })
     }

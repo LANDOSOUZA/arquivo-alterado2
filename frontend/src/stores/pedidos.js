@@ -1,6 +1,8 @@
-import { defineStore } from 'pinia'
-import pedidoService from '../services/pedidoService'
+// 📂 src/stores/pedidos.js
 import clpService from '../services/clpService'
+import { defineStore } from 'pinia'
+import { useProdutoStore } from './produto'
+import pedidoService from '../services/pedidoService'
 
 export const usePedidosStore = defineStore('pedidos', {
   state: () => ({
@@ -28,7 +30,6 @@ export const usePedidosStore = defineStore('pedidos', {
       })
     },
 
-    // produtoId sempre como string (_id do Mongo)
     getQuantidade: () => (pedido, produtoId) => {
       const item = pedido?.itens?.find(i => i.produtoId === produtoId)
       return item ? item.quantidade : 0
@@ -45,20 +46,48 @@ export const usePedidosStore = defineStore('pedidos', {
       this.loading = true
       this.error = null
       try {
+        const produtoStore = useProdutoStore()
+
+        // ✅ garante que os produtos estejam carregados antes de montar os pedidos
+        if (!produtoStore.produtos.length) {
+          await produtoStore.listarProdutos()
+        }
+
         const { data } = await pedidoService.listarPedidos()
         const lista = Array.isArray(data?.pedidos) ? data.pedidos : []
-        // normaliza itens para garantir produtoId como string
-        this.pedidos = lista.map(p => ({
-          ...p,
-          itens: Array.isArray(p.itens)
-            ? p.itens.map(i => ({
-                ...i,
-                produtoId: typeof i.produtoId === 'object' && i.produtoId?._id
+
+        this.pedidos = lista.map(p => {
+          const itens = Array.isArray(p.itens)
+            ? p.itens.map(i => {
+                const produtoId = typeof i.produtoId === 'object' && i.produtoId?._id
                   ? i.produtoId._id
                   : i.produtoId
-              }))
+
+                const produto = produtoStore.produtos.find(prod => prod._id === produtoId)
+                const descricao = produto ? produto.nome : 'Produto não encontrado'
+
+                return {
+                  ...i,
+                  produtoId,
+                  descricao,
+                  // usa valores do backend se existirem, senão calcula
+                  precoUnitario: i.precoUnitario ?? (produto ? produto.preco : 0),
+                  subtotal: i.subtotal ?? ((produto ? produto.preco : 0) * i.quantidade)
+                }
+              })
             : []
-        }))
+
+          // usa o total do backend se existir, senão calcula
+          const total = p.total ?? itens.reduce((acc, i) => acc + i.subtotal, 0)
+
+          return {
+            ...p,
+            itens,
+            total
+          }
+        })
+
+        console.log('[STORE] pedidos carregados:', this.pedidos)
         return this.pedidos
       } catch (err) {
         this.setErro(err)
@@ -71,10 +100,10 @@ export const usePedidosStore = defineStore('pedidos', {
     async adicionarPedido(itens) {
       this.error = null
       try {
-        // itens: [{ produtoId: '<_id>', quantidade: N }]
         const { data } = await pedidoService.cadastrarPedido(itens)
         const pedido = data?.pedido
         if (pedido) {
+          const produtoStore = useProdutoStore()   // ✅ aqui dentro
           const normalizado = {
             ...pedido,
             itens: Array.isArray(pedido.itens)
@@ -100,7 +129,7 @@ export const usePedidosStore = defineStore('pedidos', {
         throw err
       }
     },
-
+    
     async finalizarCompra(itens) {
       this.error = null
       try {
@@ -309,15 +338,71 @@ export const usePedidosStore = defineStore('pedidos', {
       }
     },
 
+    async listarTodosPedidosAdmin() {
+      this.error = null
+      try {
+        const { data } = await pedidoService.listarTodosPedidosAdmin()
+        const lista = Array.isArray(data?.pedidos) ? data.pedidos : []
+
+        this.pedidos = lista.map(p => {
+          const itens = Array.isArray(p.itens)
+            ? p.itens.map(i => {
+                const produto = i.produtoId // já vem populado
+
+                const precoUnitario = produto?.preco ?? 0
+                const descricao = produto?.nome ?? 'Produto não encontrado'
+                const subtotal = precoUnitario * i.quantidade
+
+                return {
+                  ...i,
+                  produtoId: produto,   // mantém o objeto completo
+                  descricao,
+                  precoUnitario,
+                  subtotal
+                }
+              })
+            : []
+
+          const total = itens.reduce((acc, i) => acc + i.subtotal, 0)
+
+          return {
+            ...p,
+            itens,
+            total
+          }
+        })
+
+        console.log('[STORE] pedidos carregados (admin):', this.pedidos)
+        return this.pedidos
+      } catch (err) {
+        this.setErro(err)
+        throw err
+      }
+    },
+
+
     async listarTodosPedidosSuperadmin() {
       this.error = null
       try {
+        // ✅ inicializa o store de produtos dentro da action
+        const produtoStore = useProdutoStore()
+        console.log('[STORE] produtos disponíveis (superadmin):', produtoStore.produtos)
+
         const { data } = await pedidoService.listarTodosPedidosSuperadmin()
         const lista = Array.isArray(data?.pedidos) ? data.pedidos : []
 
-        this.pedidos = lista.map(p => ({
-          ...p,
-          itens: Array.isArray(p.itens)
+        this.pedidos = lista.map(p => {
+          // calcula o total do pedido com base nos produtos
+          const total = Array.isArray(p.itens)
+            ? p.itens.reduce((acc, i) => {
+                const produto = produtoStore.produtos.find(prod => prod._id === i.produtoId)
+                const preco = produto ? produto.preco : 0
+                return acc + preco * i.quantidade
+              }, 0)
+            : 0
+
+          // normaliza os itens
+          const itens = Array.isArray(p.itens)
             ? p.itens.map(i => ({
                 ...i,
                 produtoId: typeof i.produtoId === 'object' && i.produtoId?._id
@@ -325,7 +410,13 @@ export const usePedidosStore = defineStore('pedidos', {
                   : i.produtoId
               }))
             : []
-        }))
+
+          return {
+            ...p,
+            total,
+            itens
+          }
+        })
 
         console.log('[STORE] pedidos carregados (superadmin):', this.pedidos)
         return this.pedidos
@@ -334,7 +425,7 @@ export const usePedidosStore = defineStore('pedidos', {
         throw err
       }
     },
-    
+
     async liberarParaProducao(id) {
       this.error = null
       try {

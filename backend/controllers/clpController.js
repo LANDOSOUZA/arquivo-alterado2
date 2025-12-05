@@ -12,9 +12,9 @@ async function atualizarStatusCLP(req, res) {
       return res.status(404).json({ error: 'Pedido não encontrado' })
     }
 
-    // Atualiza status do pedido
+    // Atualiza status do pedido com valor vindo do frontend
     console.log("🔔 AtualizarStatusCLP chamado para pedido:", pedidoId)
-    pedido.status = 'em_processamento'
+    pedido.status = status || 'em_processamento'
     await pedido.save()
     pedido = await Pedido.findById(pedido._id) // hook já popula
     console.log("📝 Pedido após reload:", pedido._id, pedido.status)
@@ -25,7 +25,7 @@ async function atualizarStatusCLP(req, res) {
       return res.status(404).json({ error: 'Produto não encontrado' })
     }
 
-    // Atualiza estoque (+3 unidades)
+    // Atualiza estoque (+3 unidades fixo)
     produto.quantidade += 3
     await produto.save()
 
@@ -49,6 +49,7 @@ async function iniciarCLP(req, res) {
 
     res.json({ message: 'CLP iniciado com sucesso!' })
   } catch (err) {
+    console.error('❌ Erro ao iniciar CLP:', err)
     res.status(500).json({ error: 'Erro ao iniciar CLP', detalhe: err.message })
   }
 }
@@ -62,12 +63,18 @@ async function pararCLP(req, res) {
 
     res.json({ message: 'CLP parado com sucesso!' })
   } catch (err) {
+    console.error('❌ Erro ao parar CLP:', err)
     res.status(500).json({ error: 'Erro ao parar CLP', detalhe: err.message })
   }
 }
 
 async function statusCLP(req, res) {
   try {
+    if (process.env.USE_MOCK === 'true') {
+      // 🔧 Retorno simulado para evitar erro 500
+      return res.json({ status: 'ok', mensagem: 'Mock ativo: CLP funcionando' })
+    }
+
     const opcua = new OpcuaService()
     await opcua.connect()
     const status = await opcua.lerStatus()
@@ -75,6 +82,7 @@ async function statusCLP(req, res) {
 
     res.json({ status })
   } catch (err) {
+    console.error('❌ Erro ao consultar status do CLP:', err)
     res.status(500).json({ error: 'Erro ao consultar status do CLP', detalhe: err.message })
   }
 }

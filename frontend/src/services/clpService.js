@@ -1,48 +1,76 @@
+// 📂 src/services/clpService.js
 import api from './api'
-import authHeader from './authHeader'
 
-async function postCLP(endpoint, action) {
+// Helper para POST em /clp/*
+async function postClp(endpoint, action, body = {}) {
   try {
-    return await api.post(`/clp/${endpoint}`, {}, { headers: authHeader() })
+    const token = localStorage.getItem('token')
+    console.log(`📡 POST /clp/${endpoint} → token atual:`, token)
+
+    const headers = token ? { Authorization: `Bearer ${token}` } : {}
+    if (!token) {
+      console.warn('⚠️ Nenhum token encontrado, requisição vai sem Authorization')
+    }
+
+    const res = await api.post(`/clp/${endpoint}`, body, { headers })
+    console.log(`✅ POST /clp/${endpoint} resposta:`, res.status, res.data)
+    return res
   } catch (err) {
-    console.error(`Erro ao ${action}:`, err)
+    const msg = err?.response?.data?.error || err?.response?.data?.mensagem || err.message
+    console.error(`❌ Erro ao ${action}:`, msg)
+    throw err
+  }
+}
+
+// Helper para GET em /clp/*
+async function getClp(endpoint, action, params = {}) {
+  try {
+    const token = localStorage.getItem('token')
+    console.log(`📡 GET /clp/${endpoint} → token atual:`, token)
+
+    const headers = token ? { Authorization: `Bearer ${token}` } : {}
+    if (!token) {
+      console.warn('⚠️ Nenhum token encontrado, requisição vai sem Authorization')
+    }
+
+    const res = await api.get(`/clp/${endpoint}`, { params, headers })
+    console.log(`✅ GET /clp/${endpoint} resposta:`, res.status, res.data)
+    return res
+  } catch (err) {
+    const msg = err?.response?.data?.error || err?.response?.data?.mensagem || err.message
+    console.error(`❌ Erro ao ${action}:`, msg)
     throw err
   }
 }
 
 export default {
   async lerStatus() {
-    try {
-      return await api.get('/status', { headers: authHeader() })
-    } catch (err) {
-      console.error('Erro ao ler status do CLP:', err)
-      throw err
-    }
+    console.log('🔎 Chamando lerStatus()')
+    return getClp('status', 'ler status do CLP')
   },
 
   async iniciarProducao() {
-    return postCLP('iniciar', 'iniciar produção')
+    console.log('🔎 Chamando iniciarProducao()')
+    return postClp('iniciar', 'iniciar produção')
   },
 
   async resetPLC() {
-    return postCLP('reset', 'resetar PLC')
+    console.log('🔎 Chamando resetPLC()')
+    return postClp('reset', 'resetar PLC')
   },
 
   async abortarPedido() {
-    return postCLP('abortar', 'abortar pedido')
+    console.log('🔎 Chamando abortarPedido()')
+    return postClp('abortar', 'abortar pedido')
   },
 
-  // 👉 Nova função para atualizar status / repor estoque
+  async enviarPedido(op, produto, quant) {
+    console.log('🔎 Chamando enviarPedido()', { op, produto, quant })
+    return postClp('pedido', 'enviar pedido ao CLP', { op, produto, quant })
+  },
+
   async atualizarStatusCLP(pedidoId, status, itemId) {
-    try {
-      return await api.post(
-        '/clp/status',
-        { pedidoId, status, itemId },   // corpo da requisição
-        { headers: authHeader() }
-      )
-    } catch (err) {
-      console.error('Erro ao atualizar status do CLP:', err)
-      throw err
-    }
+    console.log('🔎 Chamando atualizarStatusCLP()', { pedidoId, status, itemId })
+    return postClp('status', 'atualizar status do CLP', { pedidoId, status, itemId })
   }
 }

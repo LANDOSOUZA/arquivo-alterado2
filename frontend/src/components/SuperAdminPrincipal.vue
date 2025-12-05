@@ -1,4 +1,3 @@
-<!-- frontend/src/components/AdminPrincipal.vue -->
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useAdminStore } from '../stores/admin'
@@ -13,7 +12,6 @@ const toast = useToast()
 
 const novoAdmin = ref({ nome: '', email: '', senha: '' })
 
-// carregar pedidos e admins ao montar
 onMounted(() => {
   pedidoStore.carregarPedidos()
   adminStore.listarAdmins()
@@ -80,11 +78,7 @@ async function atualizarRole(id, role) {
 
     <!-- Lista de admins -->
     <ul>
-      <li 
-        v-for="admin in adminStore.admins" 
-        :key="admin._id" 
-        class="flex justify-between items-center border-b py-2"
-      >
+      <li v-for="admin in adminStore.admins" :key="admin._id" class="flex justify-between items-center border-b py-2">
         <span>{{ admin.nome }} — {{ admin.email }} ({{ admin.status }})</span>
         <div class="flex gap-2">
           <button @click="excluirAdmin(admin._id)" class="bg-red-500 text-white px-2 py-1 rounded">
@@ -107,7 +101,7 @@ async function atualizarRole(id, role) {
 
   <!-- Painel de Pedidos -->
   <div class="mb-8">
-    <PedidosPainel />
+    <PedidosPainel :isSuperAdmin="true" />
   </div>
 
   <!-- Painel de Estoque -->

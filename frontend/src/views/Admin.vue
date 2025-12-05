@@ -7,6 +7,7 @@ import ProdutosPainel from '../components/ProdutosPainel.vue'
 import UsuariosPainel from '../components/UsuariosPainel.vue'
 import { useToast } from 'vue-toastification'
 import clpService from '../services/clpService'
+import ClpPainel from '../components/ClpPainel.vue'
 
 const toast = useToast()
 const pedidoStore = usePedidosStore()
@@ -18,7 +19,7 @@ onMounted(() => {
 
 async function reporEstoque(pedido, item) {
   try {
-    const produtoId = item?.produtoId?._id || item?.produtoId
+    const produtoId = item?.produtoId
     if (!produtoId) {
       toast.error('❌ Produto inválido no item')
       return
@@ -58,5 +59,10 @@ const cancelarPedido = async (pedidoId) => {
     />
     <ProdutosPainel />
     <UsuariosPainel />
+    <!-- Painel CLP -->
+    <div class="mt-8">
+      <h2 class="text-xl font-bold">⚙️ Administração</h2>
+      <ClpPainel />
+    </div>
   </div>
 </template>

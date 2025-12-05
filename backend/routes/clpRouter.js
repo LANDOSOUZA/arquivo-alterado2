@@ -39,6 +39,7 @@ export default function createClpRouter(opcua) {
   router.post('/pedido', async (req, res) => {
     try {
       const { op, produto, quant } = req.body
+      console.log("📦 Pedido recebido do frontend:", { op, produto, quant })
       await opcua.escreverPedido({ op, produto, quant })
       res.json({ message: '📤 Pedido enviado ao CLP', pedido: { op, produto, quant } })
     } catch (err) {
@@ -46,8 +47,11 @@ export default function createClpRouter(opcua) {
     }
   })
 
-  // Atualizar status vindo do CLP
-  router.post('/status', clpController.atualizarStatusCLP)
+  // Atualizar status de pedido (estoque + status vindo do frontend)
+  router.post('/pedido/status', clpController.atualizarStatusCLP)
+
+// Consultar status geral do CLP
+router.get('/status', clpController.statusCLP)
 
   return router
 }

@@ -1,90 +1,73 @@
+// 📂 src/services/pedidoService.js
 import api from './api'
-import authHeader from './authHeader'
 
 export default {
-  // ============================
-  // 📌 Funcionalidades Gerais
-  // ============================
   async liberarParaProducao(id) {
-    return api.put(`/pedido/admin/${id}/status`, { status: 'em_processamento' }, { headers: authHeader() })
+    return api.put(`/pedido/admin/${id}/status`, { status: 'em_processamento' })
   },
 
-  // ============================
-  // 📌 Funcionalidades do Cliente
-  // ============================
   async cadastrarPedido(itens) {
-    return api.post('/pedido', { itens }, { headers: authHeader() })
+    return api.post('/pedido', { itens })
   },
 
   async listarPedidos() {
-    return api.get('/pedido', { headers: authHeader() })
+    return api.get('/pedido')
   },
 
   async historicoPedidos() {
-    return api.get('/pedido/historico', { headers: authHeader() })
+    return api.get('/pedido/historico')
   },
 
   async cancelarPedido(id) {
-    return api.patch(`/pedido/${id}/cancelar`, {}, { headers: authHeader() })
+    return api.patch(`/pedido/${id}/cancelar`, {})
   },
 
   async finalizarCompra(itens) {
-    const { data } = await api.post('/pedido', { itens }, { headers: authHeader() })
+    const { data } = await api.post('/pedido', { itens })
     return data
   },
 
   async limparPedidosCliente() {
-    return api.delete('/pedido/limpar', { headers: authHeader() })
+    return api.delete('/pedido/limpar')
   },
 
   async detalharPedido(id) {
-    return api.get(`/pedido/${id}`, { headers: authHeader() })
+    return api.get(`/pedido/${id}`)
   },
 
   async atualizarPedido(id, dados) {
-    return api.patch(`/pedido/${id}`, dados, { headers: authHeader() })
+    return api.patch(`/pedido/${id}`, dados)
   },
 
-  // ============================
-  // 📌 Funcionalidades do Admin
-  // ============================
   async limparPedidos() {
-    return api.delete('/pedido/admin/limpar', { headers: authHeader() })
+    return api.delete('/pedido/admin/limpar')
   },
 
   async gerarBalancete(periodo) {
-    return api.get(`/pedido/admin/balancete?periodo=${periodo}`, { headers: authHeader() })
+    return api.get(`/pedido/admin/balancete?periodo=${periodo}`)
   },
 
   async anteciparPedido(id) {
-    return api.put(`/pedido/admin/${id}/antecipar`, {}, { headers: authHeader() })
+    return api.put(`/pedido/admin/${id}/antecipar`, {})
   },
 
   async atualizarStatusPedido(id, status) {
-    return api.put(`/pedido/admin/${id}/status`, { status }, { headers: authHeader() })
+    return api.put(`/pedido/admin/${id}/status`, { status })
   },
 
   async listarTodosPedidosAdmin() {
-    return api.get('/pedido/admin', { headers: authHeader() })
+    return api.get('/pedido/admin')
   },
 
-  // ============================
-  // 📌 Funcionalidades do Superadmin
-  // ============================
   async listarTodosPedidosSuperadmin() {
-    // reaproveita rota de admin
     return this.listarTodosPedidosAdmin()
   },
 
   async excluirTodosPedidosSuperadmin() {
-    // reaproveita rota de admin
     return this.limparPedidos()
   },
 
-  // ============================
-  // 📌 Funcionalidades do MES
-  // ============================
   async reordenarFilaMES(pedidoId, dados) {
-    return api.put(`/pedido/mes/${pedidoId}/reordenar`, dados, { headers: authHeader() })
+    return api.put(`/pedido/mes/${pedidoId}/reordenar`, dados)
   }
 }

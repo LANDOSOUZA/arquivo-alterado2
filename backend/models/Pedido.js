@@ -34,7 +34,7 @@ const pedidoSchema = new mongoose.Schema({
     }
   ],
 
-  total: { type: Number },               // 👉 novo campo no nível do pedido
+  total: { type: Number, required: true },               // 👉 novo campo no nível do pedido
 
   status: {
     type: String,
@@ -56,8 +56,12 @@ pedidoSchema.index({ data: -1 });
 
 // 🔄 Hook de auto-populate: garante que itens.produtoId venha sempre populado
 pedidoSchema.pre(/^find/, function(next) {
-  this.populate('itens.produtoId');
+  this.populate({
+    path: 'itens.produtoId',
+    select: 'id nome preco quantidade status' // 👈 tudo, menos descricao
+  });
   next();
 });
+
 
 module.exports = mongoose.model('Pedido', pedidoSchema);

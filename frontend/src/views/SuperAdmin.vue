@@ -4,21 +4,30 @@ import { ref, onMounted } from 'vue'
 import { useAdminStore } from '../stores/admin'
 import { useProdutoStore } from '../stores/produto'
 import { usePedidosStore } from '../stores/pedidos'
+import { useUserStore } from '../stores/user'
 import { storeToRefs } from 'pinia'
 import { useToast } from 'vue-toastification'
 import clpService from '../services/clpService'
+import ClpPainel from '../components/ClpPainel.vue'
 
 const toast = useToast()
+const loadingPromover = ref(false)
+const loadingExcluir = ref(false)
+const loadingProdutosBase = ref(false)
+
 
 // Stores
 const adminStore = useAdminStore()
 const produtoStore = useProdutoStore()
 const pedidoStore = usePedidosStore()
+const userStore = useUserStore()
 
 // Expor dados dos stores para o template
 const { admins } = storeToRefs(adminStore)
 const { produtos } = storeToRefs(produtoStore)
 const { pedidos } = storeToRefs(pedidoStore) // já reativo
+const { users } = storeToRefs(userStore)   // ou { clientes } se esse for o nome
+
 
 // Estados locais
 const abaAtiva = ref('admins')
@@ -41,7 +50,7 @@ onMounted(async () => {
   try {
     await adminStore.listarAdmins()
     await produtoStore.listarProdutos()
-    await pedidoStore.listarTodosPedidosSuperadmin()
+    await pedidoStore.carregarPedidos()
     console.log('[STORE] pedidos carregados (superadmin):', JSON.stringify(pedidos.value, null, 2))
   } catch (err) {
     console.error('[SuperAdmin.vue] erro ao carregar dados iniciais:', err)
@@ -247,7 +256,7 @@ async function recriarAdminRoot() {
     <main class="flex-1 p-6 overflow-y-auto">
       <h1 class="text-3xl font-bold text-[#005CA9] mb-6">Painel do SuperAdmin</h1>
 
-      <!-- Aba: Admins -->
+    <!-- Aba: Admins -->
       <section v-if="abaAtiva==='admins'" class="mb-10">
         <h2 class="text-xl font-semibold mb-4">Gerenciar Admins</h2>
 
@@ -268,37 +277,44 @@ async function recriarAdminRoot() {
 
         <!-- Lista -->
         <ul>
-          <li v-for="admin in adminStore.admins" :key="admin._id" class="flex justify-between items-center border-b py-2">
-            <span>{{ admin.nome }} — {{ admin.email }} ({{ admin.role }})</span>
-            <div class="flex gap-2">
-              <button @click="promoverUsuario(admin._id,'admin')" 
-                      class="bg-blue-500 text-white px-2 py-1 rounded flex items-center gap-2" 
-                      :disabled="loadingPromover">
-                <svg v-if="loadingPromover" class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                </svg>
-                <span>{{ loadingPromover ? 'Promovendo...' : '🔄 Tornar Admin' }}</span>
-              </button>
-              <button @click="promoverUsuario(admin._id, 'superadmin')" 
-                      class="bg-green-600 text-white px-2 py-1 rounded flex items-center gap-2" 
-                      :disabled="loadingPromover">
-                <svg v-if="loadingPromover" class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                </svg>
-                <span>{{ loadingPromover ? 'Promovendo...' : '👑 Tornar SuperAdmin' }}</span>
-              </button>
-
+          <li v-for="admin in adminStore.admins" :key="admin._id" class="flex flex-col border-b py-2 gap-2">
+            <!-- Dados do admin -->
+            <div class="flex justify-between items-center">
+              <span>{{ admin.nome }} — {{ admin.email }} ({{ admin.role }})</span>
+              <div class="flex gap-2">
+                <button @click="promoverUsuario(admin._id,'admin')" 
+                        class="bg-blue-500 text-white px-2 py-1 rounded flex items-center gap-2" 
+                        :disabled="loadingPromover">
+                  <span>{{ loadingPromover ? 'Promovendo...' : '🔄 Tornar Admin' }}</span>
+                </button>
+                <button @click="promoverUsuario(admin._id, 'superadmin')" 
+                        class="bg-green-600 text-white px-2 py-1 rounded flex items-center gap-2" 
+                        :disabled="loadingPromover">
+                  <span>{{ loadingPromover ? 'Promovendo...' : '👑 Tornar SuperAdmin' }}</span>
+                </button>
                 <button @click="excluirAdmin(admin._id)" 
-                      class="bg-red-500 text-white px-2 py-1 rounded flex items-center gap-2" 
-                      :disabled="loadingExcluir">
-                <svg v-if="loadingExcluir" class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                </svg>
-                <span>{{ loadingExcluir ? 'Excluindo...' : '🗑️ Excluir' }}</span>
-              </button>
+                        class="bg-red-500 text-white px-2 py-1 rounded flex items-center gap-2" 
+                        :disabled="loadingExcluir">
+                  <span>{{ loadingExcluir ? 'Excluindo...' : '🗑️ Excluir' }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Pedidos do admin -->
+            <div v-if="Array.isArray(admin.pedidos) && admin.pedidos.length" class="ml-4 mt-2">
+              <h3 class="text-sm font-semibold">Pedidos:</h3>
+              <ul class="list-disc pl-5">
+                <li v-for="pedido in admin.pedidos" :key="pedido._id" class="mb-2">
+                  <div>
+                    <span class="font-medium">#{{ pedido.numero }}</span> — Total: R$ {{ pedido.total }}
+                  </div>
+                  <ul class="pl-4 text-sm text-gray-700">
+                    <li v-for="item in pedido.itens" :key="item._id">
+                      {{ item.nome }} — R$ {{ item.precoUnitario }} x {{ item.quantidade }} = R$ {{ item.subtotal }}
+                    </li>
+                  </ul>
+                </li>
+              </ul>
             </div>
           </li>
         </ul>
@@ -310,65 +326,58 @@ async function recriarAdminRoot() {
 
         <!-- Ações rápidas -->
         <div class="flex gap-3 mb-4">
-          <button @click="pedidoStore.listarTodosPedidosSuperadmin()" class="bg-blue-600 text-white px-4 py-2 rounded">
+          <button @click="pedidoStore.carregarPedidos()" 
+                  class="bg-blue-600 text-white px-4 py-2 rounded">
             🔄 Recarregar pedidos
           </button>
-          <button @click="pedidoStore.excluirTodosPedidosSuperadmin()" class="bg-black hover:bg-gray-800 text-white px-4 py-2 rounded">
+          <button @click="pedidoStore.excluirTodosPedidosSuperadmin()" 
+                  class="bg-black hover:bg-gray-800 text-white px-4 py-2 rounded">
             🛑 Excluir todos os pedidos
           </button>
         </div>
 
         <!-- Lista de pedidos -->
-        <ul v-if="Array.isArray(pedidoStore.pedidos) && pedidoStore.pedidos.length">
-          <li v-for="pedido in pedidoStore.pedidos" :key="pedido._id" class="border rounded p-3 mb-3 flex items-start justify-between">
-            <div class="space-y-1">
-              <div class="font-medium">
-                <strong>#{{ pedido.numero || (pedido._id && pedido._id.slice ? pedido._id.slice(-6) : '—') }}</strong>
-                — {{ pedidoStore.formatarStatus ? pedidoStore.formatarStatus(pedido.status) : pedido.status }}
-              </div>
-              <div class="text-sm text-gray-600">
-                {{ (pedidoStore.formatarData ? pedidoStore.formatarData(pedido.dataCriacao || pedido.createdAt) : (pedido.dataCriacao || pedido.createdAt)) }}
-                — Total: R$ {{ pedido.total }}
-              </div>
-              <div class="text-sm">
-                <span class="font-semibold">Itens:</span>
-                <span v-if="Array.isArray(pedido.itens)">
-                  {{ pedido.itens.map(i => `${i.produtoId?.nome ?? 'Produto'} x${i.quantidade}`).join(', ') }}
-                </span>
-                <span v-else>—</span>
-              </div>
+        <ul v-if="Array.isArray(pedidos) && pedidos.length">
+          <li v-for="pedido in pedidos" :key="pedido._id" 
+              class="border rounded p-3 mb-3 flex flex-col gap-2">
+            
+            <div class="font-medium">
+              <strong>#{{ pedido.numero || (pedido._id && pedido._id.slice ? pedido._id.slice(-6) : '—') }}</strong>
+              — {{ pedido.status }}
+            </div>
+            
+            <div class="text-sm text-gray-600">
+              {{ pedido.createdAt }} — Total: R$ {{ pedido.total }}
+            </div>
+            
+            <div class="text-sm">
+              <span class="font-semibold">Itens:</span>
+              <span v-if="Array.isArray(pedido.itens)">
+                {{ pedido.itens.map(i => `${i.descricao ?? 'Produto'} x${i.quantidade}`).join(', ') }}
+              </span>
+              <span v-else>—</span>
+            </div>
 
-              <!-- Botões de ação -->
-              <div class="flex gap-2 mt-2">
-                <button @click="liberarParaProducao(pedido._id)" 
-                        class="bg-blue-600 text-white px-3 py-1 rounded flex items-center gap-2" 
-                        :disabled="loadingProducao">
-                  <svg v-if="loadingProducao" class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                  </svg>
-                  <span>{{ loadingProducao ? 'Liberando...' : '🚀 Liberar para produção' }}</span>
-                </button>
-                <button @click="pedidoStore.cancelarPedido(pedido._id)" 
-                        class="bg-red-600 text-white px-3 py-1 rounded flex items-center gap-2" 
-                        :disabled="loadingAbortar">
-                  <svg v-if="loadingAbortar" class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                  </svg>
-                  <span>{{ loadingAbortar ? 'Cancelando...' : '🗑️ Cancelar' }}</span>
-                </button>
-                <button v-if="pedido.status === 'processando'" 
-                        @click="reporEstoque(pedido)" 
-                        class="bg-green-600 text-white px-3 py-1 rounded flex items-center gap-2" 
-                        :disabled="loadingCounters">
-                  <svg v-if="loadingCounters" class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                  </svg>
-                  <span>{{ loadingCounters ? 'Repondo...' : '🔄 Repor Estoque' }}</span>
-                </button>
-              </div>
+            <!-- Botões de ação -->
+            <div class="flex gap-2 mt-2">
+              <button @click="liberarParaProducao(pedido._id)" 
+                      class="bg-blue-600 text-white px-3 py-1 rounded" 
+                      :disabled="loadingProducao">
+                {{ loadingProducao ? 'Liberando...' : '🚀 Liberar para produção' }}
+              </button>
+              
+              <button @click="pedidoStore.cancelarPedido(pedido._id)" 
+                      class="bg-red-600 text-white px-3 py-1 rounded" 
+                      :disabled="loadingAbortar">
+                {{ loadingAbortar ? 'Cancelando...' : '🗑️ Cancelar' }}
+              </button>
+              
+              <button v-if="pedido.status === 'processando'" 
+                      @click="reporEstoque(pedido)" 
+                      class="bg-green-600 text-white px-3 py-1 rounded" 
+                      :disabled="loadingCounters">
+                {{ loadingCounters ? 'Repondo...' : '🔄 Repor Estoque' }}
+              </button>
             </div>
           </li>
         </ul>
@@ -383,32 +392,50 @@ async function recriarAdminRoot() {
       <section v-if="abaAtiva==='produtos'" class="mb-10">
         <h2 class="text-xl font-semibold mb-4">Produtos</h2>
 
-        <button @click="produtoStore.listarProdutos()" class="bg-blue-600 text-white px-4 py-2 rounded mb-4">
+        <!-- Ações rápidas -->
+        <button @click="produtoStore.listarProdutos()" 
+                class="bg-blue-600 text-white px-4 py-2 rounded mb-4">
           🔄 Recarregar produtos
         </button>
 
-        <form @submit.prevent="produtoStore.cadastrarProduto({ nome: novoNome, preco: novoPreco })" class="flex gap-2 mb-6">
-          <input v-model="novoNome" placeholder="Nome do produto" class="border p-2 rounded w-1/3" />
-          <input v-model="novoPreco" type="number" placeholder="Preço" class="border p-2 rounded w-1/3" />
-          <button class="bg-green-600 text-white px-4 py-2 rounded">➕ Adicionar</button>
+        <!-- Formulário de cadastro -->
+        <form @submit.prevent="produtoStore.cadastrarProduto({ nome: novoNome, preco: novoPreco })" 
+              class="flex gap-2 mb-6">
+          <input v-model="novoNome" placeholder="Nome do produto" 
+                class="border p-2 rounded w-1/3" />
+          <input v-model="novoPreco" type="number" placeholder="Preço" 
+                class="border p-2 rounded w-1/3" />
+          <button class="bg-green-600 text-white px-4 py-2 rounded">
+            ➕ Adicionar
+          </button>
         </form>
 
-        <ul>
-          <li v-for="produto in produtoStore.produtosOrdenados || produtoStore.produtos" :key="produto._id" class="border-b py-2 flex justify-between">
+        <!-- Lista de produtos -->
+        <ul v-if="Array.isArray(produtos) && produtos.length">
+          <li v-for="produto in produtos" :key="produto._id" 
+              class="border-b py-2 flex justify-between">
             <span>{{ produto.nome }} — R$ {{ produto.preco }} — {{ produto.status }}</span>
             <div class="flex gap-2">
-              <button @click="produtoStore.atualizarStatusProduto(produto._id, 'ativo')" class="bg-blue-500 text-white px-2 py-1 rounded">
+              <button @click="produtoStore.atualizarStatusProduto(produto._id, 'ativo')" 
+                      class="bg-blue-500 text-white px-2 py-1 rounded">
                 ✅ Ativar
               </button>
-              <button @click="produtoStore.atualizarStatusProduto(produto._id, 'inativo')" class="bg-yellow-500 text-white px-2 py-1 rounded">
+              <button @click="produtoStore.atualizarStatusProduto(produto._id, 'inativo')" 
+                      class="bg-yellow-500 text-white px-2 py-1 rounded">
                 ⏸️ Inativar
               </button>
-              <button @click="produtoStore.excluirProduto(produto._id)" class="bg-red-600 text-white px-2 py-1 rounded">
+              <button @click="produtoStore.excluirProduto(produto._id)" 
+                      class="bg-red-600 text-white px-2 py-1 rounded">
                 🗑️ Excluir
               </button>
             </div>
           </li>
         </ul>
+
+        <!-- Estado vazio -->
+        <div v-else class="text-gray-600">
+          Nenhum produto encontrado. Clique em “Recarregar produtos”.
+        </div>
       </section>
       
       <!-- Aba: Configurações -->
@@ -573,5 +600,10 @@ async function recriarAdminRoot() {
       </section>
     </main> 
   </div> 
+  <!-- Painel CLP -->
+  <section class="mt-8 p-4 border rounded bg-gray-50">
+    <h2 class="text-xl font-bold mb-2">🔧 Painel CLP</h2>
+    <ClpPainel />
+  </section>
 </template>
 

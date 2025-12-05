@@ -72,7 +72,8 @@ onMounted(() => carregarUsuarios())
           <th class="p-2 text-left">E-mail</th>
           <th class="p-2 text-left">Papel</th>
           <th class="p-2 text-left">Status</th>
-          <th class="p-2 text-left">Ações</th>
+          <!-- Só mostra coluna de ações se for superadmin -->
+          <th v-if="isSuperAdmin" class="p-2 text-left">Ações</th>
         </tr>
       </thead>
       <tbody>
@@ -91,7 +92,8 @@ onMounted(() => carregarUsuarios())
               {{ usuario.status }}
             </span>
           </td>
-          <td class="p-2 flex gap-2 flex-wrap">
+          <!-- Botões só aparecem se for superadmin -->
+          <td v-if="isSuperAdmin" class="p-2 flex gap-2 flex-wrap">
             <button @click="promoverParaAdmin(usuario._id)" class="bg-blue-600 text-white px-2 py-1 rounded">
               ⬆️ Promover
             </button>
@@ -120,4 +122,5 @@ onMounted(() => carregarUsuarios())
     </div>
   </div>
 </template>
+
 

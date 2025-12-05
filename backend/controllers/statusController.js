@@ -1,12 +1,24 @@
-// backend/controllers/statusController.js
+const nodes = require('../clp/config/opcuaNodes')
+const { STATUS } = require('../clp/constants/status')
+
 const useMock = process.env.USE_MOCK === 'true'
 const OpcuaService = useMock
   ? require('../services/opcuaServiceMock')
   : require('../services/opcuaService')
 
-const opcua = new OpcuaService()
+// Função auxiliar para mapear o status numérico para legível
+function mapStatus(valor) {
+  switch (valor) {
+    case 0: return STATUS.PENDENTE
+    case 1: return STATUS.EM_PRODUCAO
+    case 2: return STATUS.FINALIZADO
+    case 3: return STATUS.CANCELADO
+    default: return 'desconhecido'
+  }
+}
 
 async function lerStatus(req, res) {
+  const opcua = new OpcuaService()
   try {
     await opcua.connect()
 
@@ -21,42 +33,27 @@ async function lerStatus(req, res) {
       mesFalt,
       mesPcsBoas,
       mesPcsRuins,
-      estoqueProd,
-      // campos de data/hora
-      iniYear, iniMonth, iniDay, iniHour, iniMinute, iniSecond,
-      fimYear, fimMonth, fimDay, fimHour, fimMinute, fimSecond
+      estoqueProd
     ] = await Promise.all([
-      opcua.lerStatusGeral(),
+      opcua.ler(nodes.status.geral),
       opcua.ler(nodes.status.accSinc),
-      opcua.lerOpAtual(),
-      opcua.lerFalhaAtiva(),
-      opcua.lerFalhaCod(),
-      opcua.lerMesProd(),
-      opcua.lerMesFalt(),
-      opcua.lerMesPcsBoas(),
-      opcua.lerMesPcsRuins(),
-      opcua.lerEstoqueProd(),
-      opcua.ler(nodes.status.mesTempInicioYear),
-      opcua.ler(nodes.status.mesTempInicioMonth),
-      opcua.ler(nodes.status.mesTempInicioDay),
-      opcua.ler(nodes.status.mesTempInicioHour),
-      opcua.ler(nodes.status.mesTempInicioMinute),
-      opcua.ler(nodes.status.mesTempInicioSecond),
-      opcua.ler(nodes.status.mesTempFimYear),
-      opcua.ler(nodes.status.mesTempFimMonth),
-      opcua.ler(nodes.status.mesTempFimDay),
-      opcua.ler(nodes.status.mesTempFimHour),
-      opcua.ler(nodes.status.mesTempFimMinute),
-      opcua.ler(nodes.status.mesTempFimSecond)
+      opcua.ler(nodes.status.opAtual),
+      opcua.ler(nodes.status.falhaAtiva),
+      opcua.ler(nodes.status.falhaAtivaCod),
+      opcua.ler(nodes.status.mesProd),
+      opcua.ler(nodes.status.mesFalt),
+      opcua.ler(nodes.status.mesPcsBoas),
+      opcua.ler(nodes.status.mesPcsRuins),
+      opcua.ler(nodes.status.estoqueProd)
     ])
 
-    // Monta objetos de data/hora
-    const mesTempInicio = { year: iniYear, month: iniMonth, day: iniDay, hour: iniHour, minute: iniMinute, second: iniSecond }
-    const mesTempFim = { year: fimYear, month: fimMonth, day: fimDay, hour: fimHour, minute: fimMinute, second: fimSecond }
+    // Campos de data/hora
+    const mesTempInicio = await opcua.ler(nodes.status.mesTempInicio)
+    const mesTempFim = await opcua.ler(nodes.status.mesTempFim)
 
     // Retorna JSON pronto para o frontend
     res.json({
-      geral,
+      geral: mapStatus(geral), // agora retorna status legível
       accSinc,
       opAtual,
       falhaAtiva,
@@ -66,10 +63,12 @@ async function lerStatus(req, res) {
       mesPcsBoas,
       mesPcsRuins,
       estoqueProd,
-      mesTempInicio,
-      mesTempFim
+      mesTempInicio: mesTempInicio ? new Date(mesTempInicio).toISOString() : null,
+      mesTempFim: mesTempFim ? new Date(mesTempFim).toISOString() : null
     })
+  
   } catch (err) {
+    console.error('❌ Erro ao consultar status:', err)
     res.status(500).json({
       error: 'Erro ao consultar status',
       details: err.message

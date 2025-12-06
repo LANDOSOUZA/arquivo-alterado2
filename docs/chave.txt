@@ -1,0 +1,8 @@
+📋 Tabela de rotas testadas
+Nome	Email	Senha	Perfil	Método	URL	Descrição
+Regiane Souza	regianesouza@senai.com	123456	cliente	POST	/cliente/cadastrar	Cadastro de cliente padrão
+Lando Souza	landosouza@senai.com	123456	admin	POST	/cliente/cadastrar	Cadastro de administrador
+Regiane Souza	regianesouza@senai.com	123456	cliente	POST	/cliente/login	Login e geração de token JWT
+Lando Souza	landosouza@senai.com	123456	admin	POST	/cliente/login	Login e geração de token JWT
+—	—	—	cliente/admin	GET	/cliente/perfil	Visualização do perfil logado (com token)
+—	—	—	admin	GET	/cliente/todos	Listagem de todos os clientes (admin token)
